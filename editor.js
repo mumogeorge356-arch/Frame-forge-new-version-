@@ -15,6 +15,47 @@
   const objectUrls = new Set();
   let animationId = 0;
   let cloudSaveTimer = 0;
+  const groups = {'Sans Serif':'Arial,Helvetica,Roboto,Inter,Open Sans,Montserrat,Poppins,Lato,Nunito,Source Sans 3','Serif':'Times New Roman,Georgia,Garamond,Merriweather,Playfair Display,Libre Baskerville,Lora','Slab Serif':'Roboto Slab,Rockwell,Zilla Slab,Arvo,Bitter','Display':'Bebas Neue,Anton,Oswald,League Spartan,Archivo Black,Bungee','Script':'Pacifico,Dancing Script,Great Vibes,Sacramento,Satisfy,Lobster','Calligraphy':'Allura,Alex Brush,Tangerine,Pinyon Script,Parisienne','Mono':'Courier New,Consolas,Roboto Mono,Source Code Pro,IBM Plex Mono,JetBrains Mono','Decorative':'Abril Fatface,Cinzel Decorative,Righteous,Monoton,Fredericka the Great','Blackletter':'UnifrakturCook,UnifrakturMaguntia','Rounded':'Quicksand,Comfortaa,Varela Round,Fredoka','Geometric':'Futura-style,Montserrat,Josefin Sans,League Spartan,Outfit','Condensed':'Roboto Condensed,Oswald,Anton,Archivo Narrow,Barlow Condensed','Vintage':'Special Elite,Rye,Bungee,Alfa Slab One,Cooper-style','Pixel':'Press Start 2P,VT323,Silkscreen,Share Tech Mono','Multilingual':'Noto families: Latin, Arabic, Cyrillic, Greek, Hebrew, Devanagari, CJK','Symbol / Icon':'Font Awesome,Material Symbols','System / Web-safe':'System UI,Arial,Helvetica,Georgia,Courier New','Variable Fonts':'Inter variable (wght,opsz),Roboto Flex (wght,wdth),User fonts with axes'};
+  const remote = new Set('Roboto|Inter|Open+Sans|Montserrat|Poppins|Lato|Nunito|Source+Sans+3|Merriweather|Playfair+Display|Libre+Baskerville|Lora|Roboto+Slab|Zilla+Slab|Arvo|Bitter|Bebas+Neue|Anton|Oswald|League+Spartan|Archivo+Black|Bungee|Pacifico|Dancing+Script|Great+Vibes|Sacramento|Satisfy|Lobster|Allura|Alex+Brush|Tangerine|Pinyon+Script|Parisienne|Quicksand|Comfortaa|Varela+Round|Fredoka|Josefin+Sans|Outfit|Roboto+Condensed|Archivo+Narrow|Barlow+Condensed|Special+Elite|Rye|Alfa+Slab+One|Press+Start+2P|VT323|Silkscreen|Share+Tech+Mono'.split('|'));
+  const catalog=Object.entries(groups).flatMap(([category,names])=>names.split(',').map(raw=>{const name=raw.trim();return {name,category,available:remote.has(name.replaceAll(' ','+'))||['Arial','Helvetica','Times New Roman','Georgia','Garamond','Rockwell','Courier New','Consolas','System UI'].includes(name),family:`"${name}", sans-serif`};}));
+  let prefs;try{prefs=JSON.parse(localStorage.getItem('frameforge.font-prefs')||'{}')}catch{prefs={}};prefs.favorites=prefs.favorites||[];prefs.recent=prefs.recent||[];
+  function openFontDb(){if(!window.indexedDB)return Promise.reject(new Error('IndexedDB unavailable'));return new Promise((resolve,reject)=>{const r=indexedDB.open('frameforge-fonts',1);r.onupgradeneeded=()=>r.result.createObjectStore('fonts',{keyPath:'name'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+  async function loadLocalFont(name){try{const db=await openFontDb();const data=await new Promise((res,rej)=>{const r=db.transaction('fonts').objectStore('fonts').get(name);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});if(data){const face=new FontFace(name,data.blob);await face.load();document.fonts.add(face);return true}}catch{}return false}
+  async function activateFont(font){const layer=selectedLayer();if(!layer||layer.type!=='text'||layer.locked)return say('Select an unlocked text layer first.');layer.fontFamily=`"${font.name}", sans-serif`;layer.fontName=font.name;if(font.remote){const href=`https://fonts.googleapis.com/css2?family=${font.remote}:ital,wght@0,400;0,700;1,400;1,700&display=swap`;if(!document.querySelector(`[data-font-link="${font.remote}"]`)){const link=document.createElement('link');link.rel='stylesheet';link.href=href;link.dataset.fontLink=font.remote;document.head.append(link)}await document.fonts.load(`${layer.fontStyle||'normal'} ${layer.fontWeight||700} 32px "${font.name}"`).catch(()=>[]);}else await loadLocalFont(font.name);prefs.recent=[font.name,...prefs.recent.filter(n=>n!==font.name)].slice(0,12);localStorage.setItem('frameforge.font-prefs',JSON.stringify(prefs));saveProject();renderFontCards();draw();$('font-selected').textContent=`${font.name}${font.available?' · available/fallback':' · preview/fallback only'}`;}
+  function renderFontCards(){
+    const box=$('font-cards');if(!box)return;
+    const q=$('font-search').value.toLowerCase(),cat=$('font-category').value;
+    const fav=$('font-favorites').getAttribute('aria-pressed')==='true',recent=$('font-recents').getAttribute('aria-pressed')==='true';
+    box.replaceChildren();
+    catalog.filter(f=>(cat==='all'||f.category===cat)&&(!fav||prefs.favorites.includes(f.name))&&(!recent||prefs.recent.includes(f.name))&&(!q||`${f.name} ${f.category}`.toLowerCase().includes(q))).forEach(f=>{
+      const card=document.createElement('div');card.className='font-card';
+      const isSelected=selectedLayer()?.fontName===f.name;
+      if(isSelected)card.classList.add('is-selected');
+      const select=document.createElement('button');select.type='button';select.className='font-card-select';select.setAttribute('aria-pressed',isSelected?'true':'false');
+      const title=document.createElement('strong');title.textContent=f.name;
+      const preview=document.createElement('span');preview.className='font-preview';preview.textContent=$('font-sample').value||'Aa';preview.style.fontFamily=f.family;
+      const small=document.createElement('small');small.textContent=`${f.category} · ${f.available?'mapped/system':'not mapped'}`;
+      select.append(title,preview,small);select.onclick=()=>activateFont({...f,remote:remote.has(f.name.replaceAll(' ','+'))?f.name.replaceAll(' ','+') : null});
+      const favorite=document.createElement('button');favorite.type='button';favorite.className='star';favorite.textContent=prefs.favorites.includes(f.name)?'★':'☆';
+      favorite.setAttribute('aria-label',`${prefs.favorites.includes(f.name)?'Remove':'Add'} ${f.name} ${prefs.favorites.includes(f.name)?'from':'to'} favourites`);favorite.setAttribute('aria-pressed',prefs.favorites.includes(f.name)?'true':'false');
+      favorite.onclick=()=>{prefs.favorites=prefs.favorites.includes(f.name)?prefs.favorites.filter(x=>x!==f.name):[...prefs.favorites,f.name];localStorage.setItem('frameforge.font-prefs',JSON.stringify(prefs));renderFontCards()};
+      card.append(select,favorite);box.append(card);
+    });
+  }
+  async function restoreLocalFonts(){
+    try{
+      const db=await openFontDb();
+      const rows=await new Promise((res,rej)=>{const r=db.transaction('fonts').objectStore('fonts').getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej(r.error)});
+      for(const row of rows){
+        if(!catalog.some(f=>f.name===row.name))catalog.push({name:row.name,category:'My fonts',available:true,family:`"${row.name}", sans-serif`});
+        try{const face=new FontFace(row.name,row.blob);await face.load();document.fonts.add(face)}catch{}
+      }
+      if(rows.length&&!$('font-category').querySelector('[value="My fonts"]')){const o=document.createElement('option');o.value='My fonts';o.textContent='My fonts';$('font-category').append(o)}
+      renderFontCards();draw();
+    }catch{}
+  }
+  function syncTextControls(){const l=selectedLayer(),ok=!!l&&l.type==='text'&&!l.locked;['text-content','text-size','text-color','font-weight','font-italic'].forEach(id=>$(id).disabled=!ok);if(ok){$('text-content').value=l.text||'';$('text-size').value=l.fontSize||62;$('text-size-value').value=`${l.fontSize||62} px`;$('text-color').value=l.color||'#ffffff';$('font-weight').value=l.fontWeight||700;$('font-weight-value').value=String(l.fontWeight||700);$('font-italic').checked=l.fontStyle==='italic';$('font-selected').textContent=l.fontName||'Choose a font card';}}
+
   const newId = () => crypto.randomUUID?.() || `layer-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
   const say = message => { $('editor-status').textContent = message; };
@@ -38,8 +79,7 @@
   }
   function reloadLocalProject() {
     state.layers = []; state.frames = []; state.trimStart = 0; state.trimEnd = 0; state.project = { ...DEFAULT_PROJECT };
-    loadProject();
-    renderLayers(); renderTimeline(); updateInspector(); draw();
+    renderLayers(); updateTimeline(); updateInspector(); draw();
   }
   window.addEventListener('frameforge-editor-project', event => {
     const saved = event.detail;
@@ -48,13 +88,13 @@
     if (saved.project && typeof saved.project === 'object') state.project = { ...state.project, ...saved.project };
     if (Array.isArray(saved.frames)) state.frames = saved.frames.filter(frame => Number.isFinite(frame.time));
     state.trimStart = Number(saved.trimStart) || 0; state.trimEnd = Number(saved.trimEnd) || 0;
-    renderLayers(); renderTimeline(); updateInspector(); draw();
+    renderLayers(); updateTimeline(); updateInspector(); draw();
     say('Cloud project settings loaded. Reselect source media to preview or render.');
   });
   const selectedLayer = () => state.layers.find(layer => layer.id === state.selected);
   function addLayer(layer) {
     const row = { id: newId(), visible: true, locked: false, opacity: 100, blend: 'source-over', mask: 'none', group: '', x: 50, y: layer.type==='video-overlay'?50:78, endX: 50, endY: layer.type==='video-overlay'?50:78, endOpacity: 100, keyframes: [], ...layer };
-    state.layers.push(row); state.selected = row.id; saveProject(); renderLayers(); renderTimeline(); updateInspector(); draw(); return row;
+    state.layers.push(row); state.selected = row.id; saveProject(); renderLayers(); updateTimeline(); updateInspector(); draw(); return row;
   }
   const fileType = file => file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : file.type.startsWith('audio/') ? 'audio' : 'other';
   function setVideo(file) {
@@ -100,7 +140,7 @@
     ['play-toggle','scrubber','add-frame','trim-start','trim-end','export-video','export-gif'].forEach(id => { $(id).disabled = !hasVideo; });
     const layer=selectedLayer();$('add-keyframe').disabled=!hasVideo||!layer||layer.locked||!['text','image','video-overlay'].includes(layer.type);
     $('layer-opacity').disabled = !selectedLayer() || Boolean(selectedLayer()?.locked); $('layer-blend').disabled = !selectedLayer() || Boolean(selectedLayer()?.locked); $('layer-mask').disabled = !selectedLayer() || Boolean(selectedLayer()?.locked);
-    renderTimeline();
+    updateTimeline();
   }
   function renderLayers() {
     const box = $('layer-list'); box.replaceChildren();
@@ -128,7 +168,7 @@
     $('layer-opacity').value = String(layer?.opacity ?? 100); $('opacity-value').value = `${layer?.opacity ?? 100}%`; $('layer-blend').value = layer?.blend || 'source-over'; $('layer-mask').value = layer?.mask || 'none';
     $('motion-x').value = String(layer?.x ?? 50); $('motion-y').value = String(layer?.y ?? 78); $('motion-end-x').value = String(layer?.endX ?? 50); $('motion-end-y').value = String(layer?.endY ?? 78); $('motion-opacity').value = String(layer?.endOpacity ?? 100); $('motion-opacity-value').value = `${layer?.endOpacity ?? 100}%`; $('layer-shadow').checked = Boolean(state.project.shadow);
     $('keyframe-readout').textContent = String(layer?.keyframes?.length || 0); $('keyframe-dots').innerHTML = `<span class="dot-active"></span><span></span>${(layer?.keyframes || []).map(() => '<i></i>').join('')}`;
-    enableMediaTools();
+    enableMediaTools(); syncTextControls(); renderFontCards();
   }
   function interpolate(layer, prop, fallback, time) {
     const frames = (layer.keyframes || []).filter(frame => Number.isFinite(frame.time)).slice().sort((a,b) => a.time-b.time);
@@ -160,7 +200,7 @@
       width = source.videoWidth * scale; height = source.videoHeight * scale;
     }
     else if (layer.type === 'image' && layer.image?.complete) { const scale = Math.min(1, 520 / layer.image.width, 310 / layer.image.height); width = layer.image.width * scale; height = layer.image.height * scale; }
-    else if (layer.type === 'text') { ctx.font = '700 62px "Space Grotesk", sans-serif'; width = Math.min(920, Math.max(300, ctx.measureText(layer.text || '').width + 70)); height = 100; }
+    else if (layer.type === 'text') { ctx.font = `${layer.fontStyle==='italic'?'italic ':''}${layer.fontWeight||700} ${layer.fontSize||62}px ${layer.fontFamily||'Arial, sans-serif'}`; width = Math.min(920, Math.max(300, ctx.measureText(layer.text || '').width + 70)); height = 100; }
     else { ctx.restore(); return; }
     const x = canvas.width * xPct / 100 - width / 2, y = canvas.height * yPct / 100 - height / 2;
     if (layer.mask === 'clip-video' && state.videoUrl && video.videoWidth && video.videoHeight) {
@@ -173,7 +213,7 @@
     else if (layer.type === 'image') ctx.drawImage(layer.image,x,y,width,height);
     else {
       if (state.project.shadow) { ctx.shadowColor = '#000c'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 5; }
-      ctx.fillStyle = layer.color || '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `${layer.fontStyle==='italic'?'italic ':''}${layer.fontWeight||700} ${layer.fontSize||62}px ${layer.fontFamily||'Arial, sans-serif'}`; ctx.fillStyle = layer.color || '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const lines = String(layer.text || 'Your title').split('\n').slice(0,3); lines.forEach((line,index) => ctx.fillText(line,canvas.width*xPct/100,canvas.height*yPct/100+(index-(lines.length-1)/2)*72,900));
     }
     ctx.restore();
@@ -228,7 +268,7 @@
   }
   function addText() {
     const text=window.prompt('Text for this layer:', 'Your title'); if(text===null)return;
-    const layer=addLayer({type:'text',name:text.trim().slice(0,40)||'Text layer',text:text.trim()||'Your title',color:'#ffffff'}); updateInspector(); say(`Text layer “${layer.name}” added. Use Motion to animate its position and opacity.`);
+    const layer=addLayer({type:'text',name:text.trim().slice(0,40)||'Text layer',text:text.trim()||'Your title',color:'#ffffff',fontFamily:'Arial, sans-serif',fontWeight:700,fontStyle:'normal',fontSize:62}); updateInspector(); say(`Text layer “${layer.name}” added. Use Motion to animate its position and opacity.`);
   }
   function addAdjustment() { if(!state.layers.some(layer=>layer.type==='adjustment')) addLayer({type:'adjustment',name:'Colour adjustment'}); else say('An adjustment layer is already active. Use the Colour panel to grade the full composition.'); updateInspector(); }
   function ensureAdjustmentLayer() { if(state.layers.some(layer=>layer.type==='adjustment'))return; state.layers.push({id:newId(),type:'adjustment',name:'Colour adjustment',visible:true,locked:false,opacity:100,blend:'source-over',mask:'none',group:'',keyframes:[]});saveProject();renderLayers(); }
@@ -242,8 +282,27 @@
       video.addEventListener('seeked', onSeeked, { once: true }); video.currentTime = target;
     });
   }
+  async function waitForTextFonts() {
+    const textLayers = state.layers.filter(layer => layer.type === 'text' && layer.visible !== false);
+    await Promise.allSettled(textLayers.map(async layer => {
+      if (layer.fontName) {
+        const font = catalog.find(item => item.name === layer.fontName);
+        const remoteName = font && remote.has(font.name.replaceAll(' ', '+')) ? font.name.replaceAll(' ', '+') : null;
+        if (remoteName && !document.querySelector(`[data-font-link="${remoteName}"]`)) {
+          const link = document.createElement('link'); link.rel = 'stylesheet';
+          link.href = `https://fonts.googleapis.com/css2?family=${remoteName}:ital,wght@0,400;0,700;1,400;1,700&display=swap`;
+          link.dataset.fontLink = remoteName; document.head.append(link);
+        }
+        if (layer.fontName) await loadLocalFont(layer.fontName);
+      }
+      await document.fonts.load(`${layer.fontStyle || 'normal'} ${layer.fontWeight || 700} ${layer.fontSize || 62}px ${layer.fontFamily || 'sans-serif'}`).catch(() => []);
+    }));
+    await document.fonts.ready;
+    draw();
+  }
   async function exportVideo() {
     if(!state.videoUrl||!window.MediaRecorder)return say('This browser does not support MediaRecorder video export.');
+    await waitForTextFonts();
     const canvasStream=canvas.captureStream(30);const capture=video.captureStream?.()||video.mozCaptureStream?.(); if(capture){capture.getAudioTracks().forEach(track=>canvasStream.addTrack(track));}
     const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
     if(!mime){canvasStream.getTracks().forEach(track=>track.stop());return say('This browser does not report a supported WebM encoder. Try current Chrome, Edge or Firefox.');}
@@ -288,6 +347,7 @@
     });out.push(0x3b);return new Blob([new Uint8Array(out)],{type:'image/gif'});
   }
   async function exportGif() {
+    await waitForTextFonts();
     if(!state.videoUrl)return say('Load a video before exporting an animated GIF.');
     const start=state.trimStart,end=Math.min(state.trimEnd,start+8);if(end<=start)return say('Set a longer trim range before exporting the GIF.');
     const button=$('export-gif');button.disabled=true;button.textContent='Encoding…';say('Encoding an animated GIF locally (maximum 8 seconds, 320 × 180, 12 fps).');
@@ -304,8 +364,8 @@
   $('preview-canvas').addEventListener('dragover',event=>event.preventDefault());$('preview-canvas').addEventListener('drop',event=>{event.preventDefault();importFiles(event.dataTransfer.files);});
   $('add-text').addEventListener('click',addText);$('add-adjustment').addEventListener('click',addAdjustment);$('group-layer').addEventListener('click',addLayerGroup);
   $('layer-list').addEventListener('click',event=>{
-    const remove=event.target.closest('[data-layer-remove]');if(remove){const id=remove.dataset.layerRemove;const layer=state.layers.find(item=>item.id===id);if(layer?.locked)return say('Unlock this layer before removing it.');if(layer?.videoEl)layer.videoEl.pause();if(layer?.imageUrl){URL.revokeObjectURL(layer.imageUrl);objectUrls.delete(layer.imageUrl);}if(layer?.videoEl?.src){URL.revokeObjectURL(layer.videoEl.src);objectUrls.delete(layer.videoEl.src);}if(layer?.type==='audio'){audio.pause();if(state.audioUrl){URL.revokeObjectURL(state.audioUrl);objectUrls.delete(state.audioUrl);}state.audioUrl=null;$('audio-state').textContent='No audio detected';}state.layers=state.layers.filter(item=>item.id!==id);if(state.selected===id)state.selected=state.layers.at(-1)?.id||null;saveProject();renderLayers();renderTimeline();updateInspector();draw();return;}
-    const move=event.target.closest('[data-layer-move]');if(move){const index=state.layers.findIndex(item=>item.id===move.dataset.layerId);if(state.layers[index]?.locked)return;const next=index+(move.dataset.layerMove==='up'?1:-1);if(index>=0&&next>=0&&next<state.layers.length){[state.layers[index],state.layers[next]]=[state.layers[next],state.layers[index]];saveProject();renderLayers();renderTimeline();draw();}return;}
+    const remove=event.target.closest('[data-layer-remove]');if(remove){const id=remove.dataset.layerRemove;const layer=state.layers.find(item=>item.id===id);if(layer?.locked)return say('Unlock this layer before removing it.');if(layer?.videoEl)layer.videoEl.pause();if(layer?.imageUrl){URL.revokeObjectURL(layer.imageUrl);objectUrls.delete(layer.imageUrl);}if(layer?.videoEl?.src){URL.revokeObjectURL(layer.videoEl.src);objectUrls.delete(layer.videoEl.src);}if(layer?.type==='audio'){audio.pause();if(state.audioUrl){URL.revokeObjectURL(state.audioUrl);objectUrls.delete(state.audioUrl);}state.audioUrl=null;$('audio-state').textContent='No audio detected';}state.layers=state.layers.filter(item=>item.id!==id);if(state.selected===id)state.selected=state.layers.at(-1)?.id||null;saveProject();renderLayers();updateTimeline();updateInspector();draw();return;}
+    const move=event.target.closest('[data-layer-move]');if(move){const index=state.layers.findIndex(item=>item.id===move.dataset.layerId);if(state.layers[index]?.locked)return;const next=index+(move.dataset.layerMove==='up'?1:-1);if(index>=0&&next>=0&&next<state.layers.length){[state.layers[index],state.layers[next]]=[state.layers[next],state.layers[index]];saveProject();renderLayers();updateTimeline();draw();}return;}
     const toggle=event.target.closest('[data-layer-toggle]');if(toggle){const layer=state.layers.find(item=>item.id===toggle.dataset.layerId);if(!layer)return;layer[toggle.dataset.layerToggle]=!layer[toggle.dataset.layerToggle];saveProject();renderLayers();draw();return;}
     const select=event.target.closest('[data-select-layer]');if(select){state.selected=select.dataset.selectLayer;renderLayers();updateInspector();draw();}
   });
@@ -322,13 +382,23 @@
   $('play-toggle').addEventListener('click',play);$('scrubber').addEventListener('input',event=>{state.time=Number(event.target.value)/10;if(state.videoUrl)video.currentTime=state.time;draw();});
   $('trim-start').addEventListener('click',()=>{state.trimStart=clamp(state.time,0,state.trimEnd-.1);updateTimeline();saveProject();});$('trim-end').addEventListener('click',()=>{state.trimEnd=clamp(state.time,state.trimStart+.1,state.duration);updateTimeline();saveProject();});
   $('add-keyframe').addEventListener('click',addKeyframe);$('add-frame').addEventListener('click',addFrame);$('export-video').addEventListener('click',exportVideo);$('export-gif').addEventListener('click',exportGif);
+  Object.keys(groups).forEach(name=>{const o=document.createElement('option');o.value=name;o.textContent=name;$('font-category').append(o)});
+  ['input','change'].forEach(type=>{$('font-search').addEventListener(type,renderFontCards);$('font-category').addEventListener(type,renderFontCards);$('font-sample').addEventListener(type,renderFontCards)});
+  $('font-favorites').onclick=()=>{$('font-favorites').setAttribute('aria-pressed',$('font-favorites').getAttribute('aria-pressed')!=='true');renderFontCards()};$('font-recents').onclick=()=>{$('font-recents').setAttribute('aria-pressed',$('font-recents').getAttribute('aria-pressed')!=='true');renderFontCards()};
+  $('text-content').addEventListener('input',e=>{const l=selectedLayer();if(l?.type==='text'&&!l.locked){l.text=e.target.value.slice(0,500);saveProject();draw()}});
+  $('text-size').oninput=e=>{const l=selectedLayer();if(l?.type==='text'){l.fontSize=Number(e.target.value);$('text-size-value').value=`${l.fontSize} px`;saveProject();draw()}};
+  $('font-weight').oninput=e=>{const l=selectedLayer();if(l?.type==='text'){l.fontWeight=Number(e.target.value);$('font-weight-value').value=e.target.value;saveProject();draw()}};
+  $('font-italic').onchange=e=>{const l=selectedLayer();if(l?.type==='text'){l.fontStyle=e.target.checked?'italic':'normal';saveProject();draw()}};$('text-color').oninput=e=>{const l=selectedLayer();if(l?.type==='text'){l.color=e.target.value;saveProject();draw()}};
+  $('font-import').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!/\.(woff2?|ttf|otf)$/i.test(f.name)||f.size>5*1024*1024)return say('Choose a WOFF/WOFF2/TTF/OTF font no larger than 5 MB.');const name=f.name.replace(/\.(woff2?|ttf|otf)$/i,'').replace(/[^\w -]/g,'').slice(0,48)||'Imported Font';try{const fontUrl=URL.createObjectURL(f);const face=new FontFace(name,`url(${fontUrl})`);await face.load();document.fonts.add(face);URL.revokeObjectURL(fontUrl);const db=await openFontDb();await new Promise((res,rej)=>{const r=db.transaction('fonts','readwrite').objectStore('fonts').put({name,blob:f});r.onsuccess=res;r.onerror=()=>rej(r.error)});catalog.push({name,category:'My fonts',available:true,family:`"${name}", sans-serif`});if(!$('font-category').querySelector('[value="My fonts"]')){const opt=document.createElement('option');opt.value='My fonts';opt.textContent='My fonts';$('font-category').append(opt)}$('font-category').value='My fonts';renderFontCards();say(`Imported “${name}” locally.`)}catch(err){say(`Font could not be loaded or saved: ${err.message}`)}};
+  renderFontCards();
   loadProject();
+  restoreLocalFonts();
   $('brightness').value=String(state.project.brightness);$('brightness-value').value=`${state.project.brightness}%`;
   $('contrast').value=String(state.project.contrast);$('contrast-value').value=`${state.project.contrast}%`;
   $('saturation').value=String(state.project.saturation);$('saturation-value').value=`${state.project.saturation}%`;
   $('hue').value=String(state.project.hue);$('hue-value').value=`${state.project.hue}°`;
   $('filter-preset').value=state.project.filter;$('audio-mute').checked=Boolean(state.project.mute);
   $('audio-volume').value=String(state.project.volume);$('audio-volume-value').value=`${state.project.volume}%`;
-  renderLayers();updateInspector();renderTimeline();draw();
+  renderLayers();updateInspector();updateTimeline();draw();
   window.addEventListener('beforeunload',()=>{objectUrls.forEach(url=>URL.revokeObjectURL(url));});
 })();
