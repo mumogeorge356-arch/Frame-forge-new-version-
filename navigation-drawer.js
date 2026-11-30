@@ -214,7 +214,7 @@
     const drawer = document.getElementById('nav-drawer');
     const backdrop = document.getElementById('nav-drawer-backdrop');
     if (!drawer || !backdrop) return;
-    lastFocus = document.activeElement;
+    lastFocus = document.activeElement && document.activeElement !== document.body && document.activeElement !== document.documentElement ? document.activeElement : document.querySelector('[data-nav-toggle]');
     backdrop.hidden = false;
     drawer.inert = false;
     drawer.setAttribute('aria-hidden', 'false');
@@ -249,6 +249,22 @@
     try { localStorage.setItem(PREFS_KEY, JSON.stringify({ desktopCollapsed: value })); } catch {}
   }
 
+  let suspendedByDialog = false;
+  function suspendDrawerForDialog(dialog) {
+    if (!dialog || !document.getElementById('nav-drawer')?.classList.contains('is-open')) return;
+    suspendedByDialog = true;
+    const drawer=document.getElementById('nav-drawer'),shell=document.querySelector('.shell');
+    drawer.setAttribute('aria-modal','false');drawer.inert=true;
+    if(shell)shell.inert=false;
+    document.body.classList.remove('nav-drawer-open');
+  }
+  function restoreDrawerAfterDialog() {
+    if(!suspendedByDialog)return;suspendedByDialog=false;
+    const drawer=document.getElementById('nav-drawer'),shell=document.querySelector('.shell');
+    if(!drawer?.classList.contains('is-open'))return;
+    if(shell)shell.inert=true;drawer.inert=false;drawer.setAttribute('aria-modal','true');document.body.classList.add('nav-drawer-open');
+    const target=lastFocus?.isConnected&&drawer.contains(lastFocus)?lastFocus:document.getElementById('drawer-close');target?.focus();
+  }
   function showRename(taskId) {
     const task = taskRows().find(row => row.id === taskId);
     const dialog = document.getElementById('drawer-rename-dialog');
@@ -256,6 +272,7 @@
     if (!task || !dialog || !input) return;
     selectedRenameId = taskId;
     input.value = typeof task.historyTitle === 'string' ? task.historyTitle : '';
+    suspendDrawerForDialog(dialog);
     dialog.showModal();
     input.focus();
     input.select();
@@ -305,7 +322,7 @@
         </div>
       </div>
       <div class="drawer-primary-actions">
-        <button type="button" class="drawer-search-trigger" id="drawer-search-trigger" aria-label="Search saved tasks and tools" aria-expanded="false" aria-controls="drawer-search-area">${icon('search')}<span class="drawer-label">Search</span><kbd>/</kbd></button>
+        <button type="button" class="drawer-search-trigger" id="drawer-search-trigger" aria-label="Search saved tasks and tools" aria-expanded="false" aria-controls="drawer-search-area" aria-keyshortcuts="/">${icon('search')}<span class="drawer-label">Search</span><kbd>/</kbd></button>
         <a class="drawer-new-task" href="index.html#story-command" data-drawer-link aria-label="New task">${icon('plus')}<span class="drawer-label">New task</span></a>
       </div>
       <div class="drawer-search-area" id="drawer-search-area" hidden><label class="sr-only" for="drawer-search-input">Search saved tasks, file names, assistant results, and tools</label><input id="drawer-search-input" type="search" placeholder="Search tasks, files, tools…" autocomplete="off"><p class="drawer-search-note">Search uses saved task records and available attachment metadata.</p></div>
@@ -429,7 +446,7 @@
           if (currentRoute() === 'index.html' && document.getElementById('settings-button')) document.getElementById('settings-button').click();
           else location.href = 'index.html#open-settings';
         } else if (operation === 'help') {
-          document.getElementById('drawer-help-dialog')?.showModal();
+          const dialog=document.getElementById('drawer-help-dialog'); suspendDrawerForDialog(dialog); dialog?.showModal();
         }
         return;
       }
@@ -454,16 +471,16 @@
 
     window.addEventListener('keydown', event => {
       if (event.key === 'Escape' && drawer?.classList.contains('is-open') && !document.querySelector('dialog[open]')) { closeDrawer(); return; }
-      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) {
         event.preventDefault();
         if (!drawer?.classList.contains('is-open')) openDrawer();
         if (!searchOpen) searchButton?.click();
         else searchInput?.focus();
         requestAnimationFrame(() => searchInput?.focus());
       }
-      if (event.key === 'Tab' && drawer?.classList.contains('is-open')) {
-        const focusable = [...drawer.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(el => !el.hidden && el.getClientRects().length > 0);
-        if (!focusable.length) return;
+      if (event.key === 'Tab' && drawer?.classList.contains('is-open') && !document.querySelector('dialog[open]')) {
+        const focusable = [...drawer.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),summary,[tabindex]:not([tabindex="-1"])')].filter(el => !el.hidden && el.getClientRects().length > 0 && (!el.closest('details:not([open])') || (el.matches('summary') && el.parentElement?.tagName === 'DETAILS')));
+        if (!focusable.length) { event.preventDefault(); document.getElementById('drawer-close')?.focus(); return; }
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
@@ -476,6 +493,7 @@
     window.addEventListener('frameforge-auth-state', updateProfile);
     window.addEventListener('frameforge-settings-saved', updateProfile);
 
+    ['drawer-help-dialog','drawer-rename-dialog'].forEach(id=>document.getElementById(id)?.addEventListener('close',()=>restoreDrawerAfterDialog()));
     document.getElementById('drawer-help-dialog')?.addEventListener('click', event => {
       if (event.target === event.currentTarget) event.currentTarget.close();
       if (event.target.closest('[data-drawer-link]')) event.currentTarget.close();

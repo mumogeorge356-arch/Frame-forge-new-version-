@@ -4,7 +4,7 @@
   const PREFS_KEY = 'frameforge.display.v1';
   const USER_KEY = 'frameforge.username';
   const DEFAULTS = Object.freeze({
-    theme: 'system', accent: '#b69cff', fontScale: 100, interfaceScale: 100,
+    theme: 'system', accent: '#b69cff', accentMode: 'gradient', accentPrimary: '#b69cff', accentSecondary: '#55d6be', accentThird: '#ff8f70', accentThirdEnabled: false, accentThirdPosition: 50, gradientDirection: 'horizontal', gradientReverse: false, gradientIntensity: 100, customPresets: [], fontScale: 100, interfaceScale: 100,
     highContrast: false, reduceMotion: false, overlayEnabled: false,
     overlayLaunchOnStartup: false, overlayWidth: 260, overlayAlpha: 96,
     overlayPosition: 'top-left'
@@ -22,6 +22,11 @@
       const value = { ...DEFAULTS, ...stored };
       value.theme = allowedThemes.has(value.theme) ? value.theme : DEFAULTS.theme;
       value.accent = /^#[0-9a-f]{6}$/i.test(value.accent) ? value.accent : DEFAULTS.accent;
+      for (const key of ['accentPrimary','accentSecondary','accentThird']) value[key] = /^#[0-9a-f]{6}$/i.test(value[key]) ? value[key] : DEFAULTS[key];
+      value.accentMode = value.accentMode === 'single' ? 'single' : 'gradient';
+      value.gradientDirection = ['horizontal','vertical','diagonal'].includes(value.gradientDirection) ? value.gradientDirection : 'horizontal';
+      value.accentThirdPosition = Math.min(90,Math.max(10,Number(value.accentThirdPosition)||50)); value.gradientIntensity=Math.min(100,Math.max(20,Number(value.gradientIntensity)||100));
+      value.gradientReverse=Boolean(value.gradientReverse); value.accentThirdEnabled=Boolean(value.accentThirdEnabled); value.customPresets=Array.isArray(value.customPresets)?value.customPresets.filter(x=>x&&typeof x.name==='string').slice(0,20):[];
       value.fontScale = Math.min(130, Math.max(85, Number(value.fontScale) || DEFAULTS.fontScale));
       value.interfaceScale = Math.min(115, Math.max(85, Number(value.interfaceScale) || DEFAULTS.interfaceScale));
       value.overlayWidth = Math.min(360, Math.max(180, Number(value.overlayWidth) || DEFAULTS.overlayWidth));
@@ -55,14 +60,33 @@
     const accent = /^#[0-9a-f]{6}$/i.test(preferences.accent) ? preferences.accent : DEFAULTS.accent;
     root.style.setProperty('--accent', accent);
     root.style.setProperty('--accent-strong', `color-mix(in srgb, ${accent} 82%, white)`);
+    const primary = preferences.accentPrimary || accent, secondary = preferences.accentSecondary || primary;
+    const gradient = preferences.accentMode === 'single' ? primary : getGradient();
+    root.style.setProperty('--accent-gradient', gradient);
+    root.style.setProperty('--accent', preferences.accentMode === 'single' ? primary : `color-mix(in srgb, ${primary} ${preferences.gradientIntensity}%, ${secondary})`);
+    root.style.setProperty('--accent-strong', `color-mix(in srgb, ${primary} 82%, white)`);
   }
 
+  function syncGradientStudio() {
+    const set=(id,v)=>{const e=document.getElementById(id);if(e)e.value=String(v)};
+    set('accent-primary',preferences.accentPrimary);set('accent-secondary',preferences.accentSecondary);set('accent-third',preferences.accentThird);set('accent-third-position',preferences.accentThirdPosition);set('gradient-intensity',preferences.gradientIntensity);set('accent-hex',preferences.accentPrimary);set('accent-rgb',hexRgb(preferences.accentPrimary));
+    const mode=document.querySelector(`input[name="accent-mode"][value="${preferences.accentMode}"]`);if(mode)mode.checked=true;
+    const dir=document.querySelector(`input[name="gradient-direction"][value="${preferences.gradientDirection}"]`);if(dir)dir.checked=true;
+    const rev=document.getElementById('gradient-reverse');if(rev)rev.checked=preferences.gradientReverse;const third=document.getElementById('accent-third-enabled');if(third)third.checked=preferences.accentThirdEnabled;
+    for(const [id,text] of [['accent-third-position-value',`${preferences.accentThirdPosition}%`],['gradient-intensity-value',`${preferences.gradientIntensity}%`]]){const e=document.getElementById(id);if(e)e.textContent=text}
+    const preview=document.getElementById('gradient-preview');if(preview)preview.style.background=preferences.accentMode==='single'?preferences.accentPrimary:getGradient();
+    renderCustomPresets();
+  }
+  function hexRgb(hex){const n=parseInt(hex.slice(1),16);return `${n>>16}, ${(n>>8)&255}, ${n&255}`}
+  function getGradient(){const c=preferences.gradientReverse?[preferences.accentSecondary,preferences.accentPrimary]:[preferences.accentPrimary,preferences.accentSecondary];if(preferences.accentThirdEnabled)c.splice(1,0,preferences.accentThird);const intensity=preferences.gradientIntensity;return `linear-gradient(${{horizontal:'90deg',vertical:'180deg',diagonal:'135deg'}[preferences.gradientDirection]}, ${c.map((color,i)=>`color-mix(in srgb, ${color} ${intensity}%, #171720) ${i===1&&preferences.accentThirdEnabled?preferences.accentThirdPosition:i===0?0:100}%`).join(', ')})`}
+  function renderCustomPresets(){const box=document.getElementById('custom-presets');if(!box)return;box.replaceChildren(...preferences.customPresets.map(p=>{const b=document.createElement('button');b.type='button';b.className='preset-chip';b.textContent=p.name;b.dataset.preset=JSON.stringify(p);return b}))}
   function syncForm() {
     const set = (id, value) => { const el = document.getElementById(id); if (el) el.value = String(value); };
     const check = (id, value) => { const el = document.getElementById(id); if (el) el.checked = Boolean(value); };
     set('username-setting', localStorage.getItem(USER_KEY) || '');
     set('theme-setting', preferences.theme);
     set('accent-setting', preferences.accent);
+    syncGradientStudio();
     set('font-scale', preferences.fontScale);
     set('ui-scale', preferences.interfaceScale);
     check('high-contrast-setting', preferences.highContrast);
@@ -291,6 +315,17 @@
     }));
     document.getElementById('theme-setting')?.addEventListener('change', event => { preferences.theme = event.target.value; applyPreferences(); });
     document.getElementById('accent-setting')?.addEventListener('input', event => { preferences.accent = event.target.value; applyPreferences(); });
+    const updateStudio=()=>{preferences.accent=preferences.accentPrimary;syncGradientStudio();applyPreferences()};
+    ['accent-primary','accent-secondary','accent-third'].forEach(id=>document.getElementById(id)?.addEventListener('input',e=>{preferences[id.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=e.target.value;if(id==='accent-primary'){const h=document.getElementById('accent-hex'),r=document.getElementById('accent-rgb');if(h)h.value=e.target.value;if(r)r.value=hexRgb(e.target.value)}updateStudio()}));
+    document.getElementById('accent-hex')?.addEventListener('change',e=>{if(/^#[0-9a-f]{6}$/i.test(e.target.value)){preferences.accentPrimary=e.target.value;document.getElementById('accent-primary').value=e.target.value;updateStudio()}else e.target.setCustomValidity('Enter a six-digit HEX colour.');});
+    document.getElementById('accent-rgb')?.addEventListener('change',e=>{const m=e.target.value.match(/^\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*$/);if(m&&m.slice(1).every(x=>+x<256)){preferences.accentPrimary='#'+m.slice(1).map(x=>(+x).toString(16).padStart(2,'0')).join('');document.getElementById('accent-primary').value=preferences.accentPrimary;document.getElementById('accent-hex').value=preferences.accentPrimary;updateStudio()}});
+    document.querySelectorAll('input[name="accent-mode"]').forEach(e=>e.addEventListener('change',()=>{preferences.accentMode=e.value;updateStudio()}));document.querySelectorAll('input[name="gradient-direction"]').forEach(e=>e.addEventListener('change',()=>{preferences.gradientDirection=e.value;updateStudio()}));
+    document.getElementById('gradient-reverse')?.addEventListener('change',e=>{preferences.gradientReverse=e.target.checked;updateStudio()});document.getElementById('accent-third-enabled')?.addEventListener('change',e=>{preferences.accentThirdEnabled=e.target.checked;updateStudio()});
+    document.getElementById('accent-third-position')?.addEventListener('input',e=>{preferences.accentThirdPosition=+e.target.value;updateStudio()});document.getElementById('gradient-intensity')?.addEventListener('input',e=>{preferences.gradientIntensity=+e.target.value;updateStudio()});
+    const wheel=document.getElementById('accent-wheel');if(wheel){const pick=(x,y)=>{const hue=((Math.atan2(y,x)*180/Math.PI+360)%360),sat=Math.min(1,Math.hypot(x,y));const color=`hsl(${hue} ${sat*100}% 70%)`;wheel.dataset.hue=String(Math.round(hue)%360);const hueOutput=document.getElementById('accent-wheel-hue');if(hueOutput)hueOutput.textContent=`Hue: ${Math.round(hue)%360}°`;const c=document.createElement('canvas').getContext('2d');c.fillStyle=color;preferences.accentPrimary=c.fillStyle;document.getElementById('accent-primary').value=preferences.accentPrimary;document.getElementById('accent-hex').value=preferences.accentPrimary;document.getElementById('accent-rgb').value=hexRgb(preferences.accentPrimary);const marker=wheel.querySelector('.accent-wheel-indicator');if(marker){marker.style.left=`${50+x*50}%`;marker.style.top=`${50-y*50}%`}updateStudio()};wheel.addEventListener('pointerdown',e=>{wheel.setPointerCapture(e.pointerId);const r=wheel.getBoundingClientRect();pick((e.clientX-r.left-r.width/2)/(r.width/2),(r.height/2-(e.clientY-r.top))/(r.height/2))});wheel.addEventListener('pointermove',e=>{if(e.buttons){const r=wheel.getBoundingClientRect();pick((e.clientX-r.left-r.width/2)/(r.width/2),(r.height/2-(e.clientY-r.top))/(r.height/2))}});wheel.addEventListener('keydown',e=>{if(['ArrowRight','ArrowUp','ArrowLeft','ArrowDown'].includes(e.key)){e.preventDefault();const h=(+(wheel.dataset.hue||0)+(e.key==='ArrowRight'||e.key==='ArrowUp'?1:-1)+360)%360;pick(Math.cos(h*Math.PI/180),Math.sin(h*Math.PI/180))}})}
+    document.getElementById('gradient-preset')?.addEventListener('change',e=>{const map={aurora:['#7c5cff','#41e3b2'],sunset:['#ff6b6b','#ffc857'],ocean:['#168aad','#52b7e8'],royal:['#5429a8','#c6a7ff'],neon:['#00f5d4','#ff00e5'],emerald:['#087f5b','#9ef0a8'],lavender:['#9b7ede','#e0aaff'],fire:['#ff3d00','#ffb000']};const p=map[e.target.value];if(p){preferences.accentPrimary=p[0];preferences.accentSecondary=p[1];updateStudio()}});
+    document.getElementById('save-custom-preset')?.addEventListener('click',()=>{const name=document.getElementById('custom-preset-name')?.value.trim();if(!name)return;preferences.customPresets=[...preferences.customPresets.filter(p=>p.name!==name),{name,accentPrimary:preferences.accentPrimary,accentSecondary:preferences.accentSecondary,accentThird:preferences.accentThird,accentThirdEnabled:preferences.accentThirdEnabled,gradientDirection:preferences.gradientDirection,gradientReverse:preferences.gradientReverse,gradientIntensity:preferences.gradientIntensity}].slice(-20);persistPreferences();renderCustomPresets()});
+    document.getElementById('custom-presets')?.addEventListener('click',e=>{const b=e.target.closest('[data-preset]');if(!b)return;const p=JSON.parse(b.dataset.preset);Object.assign(preferences,p);syncGradientStudio();applyPreferences()});
     document.getElementById('font-scale')?.addEventListener('input', event => { preferences.fontScale = Number(event.target.value); updateRangeLabels(); applyPreferences(); });
     document.getElementById('ui-scale')?.addEventListener('input', event => { preferences.interfaceScale = Number(event.target.value); updateRangeLabels(); applyPreferences(); });
     document.getElementById('high-contrast-setting')?.addEventListener('change', event => { preferences.highContrast = event.target.checked; applyPreferences(); });
