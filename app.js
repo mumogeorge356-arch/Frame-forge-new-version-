@@ -301,20 +301,7 @@
   });
   window.addEventListener('frameforge-cloud-tasks', event => { cloudTasks = Array.isArray(event.detail) ? event.detail : null; renderTasks(); });
   window.addEventListener('frameforge-cloud-error', event => { console.error('Firestore task sync failed:', event.detail); const feedback = document.getElementById('cloud-sync-status') || document.getElementById('story-help'); if (feedback) feedback.textContent = `Cloud sync unavailable: ${event.detail?.message || 'check Firestore setup and rules'}. Local tasks remain available.`; });
-  document.getElementById('settings-button')?.addEventListener('click', event => {
-    const panel = document.getElementById('settings-panel');
-    if (!panel) return;
-    panel.hidden = !panel.hidden;
-    event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
-  });
-  document.getElementById('save-settings')?.addEventListener('click', () => {
-    const name = document.getElementById('username-setting')?.value.trim();
-    if (name) localStorage.setItem(USER_KEY, name.slice(0, 30));
-    renderSession();
-    const panel = document.getElementById('settings-panel');
-    if (panel) panel.hidden = true;
-    document.getElementById('settings-button')?.setAttribute('aria-expanded', 'false');
-  });
+  window.addEventListener('frameforge-settings-saved', renderSession);
 
   document.getElementById('generate-story')?.addEventListener('click', async event => {
     const button = event.currentTarget;

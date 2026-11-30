@@ -6,8 +6,10 @@
   <meta name="theme-color" content="#0b0b10">
   <meta name="description" content="Capture tasks, add local media, and track progress with Frameforge.">
   <title>Frameforge — Home</title>
+  <script src="display-settings.js"></script>
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="display-settings.css">
 </head>
 <body>
   <div class="shell">
@@ -15,7 +17,46 @@
       <a class="brand" href="index.html" aria-label="Frameforge home"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 4.8c0-1.1 1.2-1.8 2.2-1.2l13 7.2a1.4 1.4 0 0 1 0 2.4l-13 7.2A1.5 1.5 0 0 1 5 19.2z"/></svg></span><span>Frameforge</span></a>
       <nav class="page-nav" aria-label="Main navigation"><a class="active" href="index.html" aria-current="page">Home</a><a href="tasks.html">Tasks</a><a href="editor.html">Edit Video</a></nav>
       <div class="top-right"><span class="username" id="username">Guest</span><button class="session-button" id="login-button" type="button">Log in</button><button class="session-button" id="signup-button" type="button">Create account</button><button class="session-button" id="logout-button" type="button" hidden>Log out</button><button class="icon-button" id="settings-button" type="button" aria-label="Open settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8.3 4.7-1.8 1 .1 2-2 2-1.9-.8-1 .6-.5 2.1h-2.8l-.5-2.1-1-.6-1.9.8-2-2 .1-2-1.8-1v-2.8l1.8-1-.1-2 2-2 1.9.8 1-.6.5-2.1h2.8l.5 2.1 1 .6 1.9-.8 2 2-.1 2 1.8 1z"/></svg></button></div>
-      <section class="settings-panel" id="settings-panel" hidden><label for="username-setting">Display name</label><input id="username-setting" maxlength="30" autocomplete="nickname"><button class="secondary-button" id="save-settings" type="button">Save preferences</button><p class="help-note">Demo preferences are stored only in this browser.</p></section>
+      <section class="settings-panel display-settings" id="settings-panel" aria-labelledby="settings-heading" hidden>
+        <div class="settings-title"><div><span class="eyebrow">Personalize FrameForge</span><h2 id="settings-heading">Display settings</h2></div><button class="settings-close" id="close-settings" type="button" aria-label="Close settings">×</button></div>
+        <div class="settings-layout">
+          <nav class="settings-nav" aria-label="Settings categories"><a href="#appearance-settings">Appearance</a><a href="#accessibility-settings">Accessibility</a><a href="#screen-settings">Screen</a><a href="#overlay-settings">Display over other apps</a></nav>
+          <div class="settings-content">
+            <section class="settings-section" id="appearance-settings" aria-labelledby="appearance-title"><div class="settings-section-heading"><span class="settings-icon" aria-hidden="true">◐</span><div><h3 id="appearance-title">Appearance</h3><p>Choose how FrameForge looks across your pages.</p></div></div>
+              <label class="settings-field" for="username-setting"><span>Display name</span><input id="username-setting" maxlength="30" autocomplete="nickname" aria-describedby="display-name-help"></label><p class="settings-help" id="display-name-help">Shown in your FrameForge header.</p>
+              <label class="settings-field" for="theme-setting"><span>Theme</span><select id="theme-setting"><option value="system">System default</option><option value="light">Light mode</option><option value="dark">Dark mode</option></select></label>
+              <label class="settings-field" for="accent-setting"><span>Accent colour</span><span class="accent-picker"><input id="accent-setting" type="color" aria-label="Choose custom accent colour"><span>Custom accent</span></span></label>
+              <div class="settings-range"><label for="font-scale">Text size <output id="font-scale-value" for="font-scale">100%</output></label><input id="font-scale" type="range" min="85" max="130" step="5" value="100"></div>
+              <div class="settings-range"><label for="ui-scale">Interface scale <output id="ui-scale-value" for="ui-scale">100%</output></label><input id="ui-scale" type="range" min="85" max="115" step="5" value="100"></div>
+            </section>
+            <section class="settings-section" id="accessibility-settings" aria-labelledby="accessibility-title"><div class="settings-section-heading"><span class="settings-icon" aria-hidden="true">◉</span><div><h3 id="accessibility-title">Accessibility</h3><p>Adjust contrast and motion to your needs.</p></div></div>
+              <label class="settings-toggle" for="high-contrast-setting"><span><strong>High contrast</strong><small>Increase text and control contrast.</small></span><input id="high-contrast-setting" type="checkbox" role="switch"></label>
+              <label class="settings-toggle" for="reduce-motion-setting"><span><strong>Reduce motion</strong><small>Limit non-essential transitions and animation.</small></span><input id="reduce-motion-setting" type="checkbox" role="switch"></label>
+              <p class="settings-help">Settings controls are keyboard accessible and announce status changes to screen readers.</p>
+            </section>
+            <section class="settings-section" id="screen-settings" aria-labelledby="screen-title"><div class="settings-section-heading"><span class="settings-icon" aria-hidden="true">▣</span><div><h3 id="screen-title">Screen and window</h3><p>Use the screen space your device makes available.</p></div></div>
+              <button class="secondary-button settings-action" id="fullscreen-setting" type="button">Enter full screen</button><p class="settings-help" id="window-limit-note">FrameForge adapts to your screen. Window resizing, positioning, minimize and maximize are controlled by your browser or operating system, not by a webpage.</p>
+            </section>
+            <details class="settings-section overlay-settings" id="overlay-settings"><summary><span class="settings-icon" aria-hidden="true">▱</span><span><strong>Display over other apps</strong><small>Native floating controls, when supported.</small></span></summary>
+              <div class="overlay-content"><p class="settings-help" id="overlay-platform-status" role="status" aria-live="polite">Checking platform support…</p>
+                <button class="secondary-button settings-action" id="overlay-permission-setting" type="button" hidden>Open Android permission settings</button>
+                <p class="settings-help" id="overlay-permission-help">Android requires you to grant this special permission in system settings. FrameForge cannot grant it on your behalf.</p>
+                <label class="settings-toggle" for="overlay-enabled-setting"><span><strong>Enable floating toolbar</strong><small>Show FrameForge controls above other apps.</small></span><input id="overlay-enabled-setting" type="checkbox" role="switch" disabled></label>
+                <label class="settings-toggle" for="overlay-startup-setting"><span><strong>Show when FrameForge opens</strong><small>Restore the toolbar on the next app launch, where supported.</small></span><input id="overlay-startup-setting" type="checkbox" role="switch" disabled></label>
+                <div class="settings-toggle overlay-system-state" id="overlay-always-on-top" hidden><span><strong>Always on top</strong><small>Android keeps the approved overlay above ordinary app windows; protected and system screens still take priority.</small></span><span class="system-state-badge">System managed</span></div>
+                <div class="settings-range"><label for="overlay-width-setting">Floating toolbar size <output id="overlay-width-value" for="overlay-width-setting">260 dp</output></label><input id="overlay-width-setting" type="range" min="180" max="360" step="10" value="260" disabled></div>
+                <div class="settings-range"><label for="overlay-opacity-setting">Toolbar transparency <output id="overlay-opacity-value" for="overlay-opacity-setting">96%</output></label><input id="overlay-opacity-setting" type="range" min="40" max="100" step="5" value="96" disabled></div>
+                <label class="settings-field" for="overlay-position-setting"><span>Starting position</span><select id="overlay-position-setting" disabled><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option></select></label>
+                <div class="overlay-actions"><button class="secondary-button" id="overlay-minimize-setting" type="button" disabled>Minimize to floating icon</button><button class="secondary-button" id="overlay-hide-setting" type="button" disabled>Temporarily hide</button><button class="secondary-button" id="overlay-restore-setting" type="button" disabled>Restore toolbar</button></div>
+                <div class="feature-note"><strong>Available shortcuts</strong><p>The native toolbar can open the AI composer or video editor. Drag it to reposition; use its collapse control for a floating icon.</p><strong>Floating video preview</strong><p>Not available yet. Videos remain inside the editor; this setting will not claim to show a video above other apps.</p></div>
+                <p class="settings-help">Overlay access is optional. Android may block overlays over protected system screens. Stop the toolbar here or from its notification.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+        <div class="settings-footer"><button class="secondary-button" id="restore-settings" type="button">Restore defaults</button><span class="settings-save-status" id="settings-save-status" role="status" aria-live="polite"></span><button class="primary-button" id="save-settings" type="button">Save preferences</button></div>
+        <p class="settings-help settings-storage-note">Display preferences are saved on this device and restored when FrameForge opens again.</p>
+      </section>
     </header>
     <main>
       <section class="hero"><div class="eyebrow">A clearer way to get things done</div><h1>Start a story or task</h1><p>Share a story idea for three AI-written directions, or capture a task and keep progress in one place.</p></section>
