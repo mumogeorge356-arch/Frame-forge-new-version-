@@ -9,7 +9,7 @@ case "$output_dir" in
 esac
 
 # These are the existing GitHub FrameForge pages and their same-origin assets.
-assets='index.html tasks.html editor.html app.css editor.css display-settings.css app.js display-settings.js composer.js editor.js firebase.js brand-logo.svg manus-routes.json'
+assets='index.html tasks.html editor.html app.css editor.css display-settings.css navigation-drawer.css navigation-drawer.js app.js display-settings.js composer.js editor.js firebase.js brand-logo.svg manus-routes.json'
 for asset in $assets; do
   if [ ! -f "$project_root/$asset" ]; then
     printf 'Required FrameForge web asset is missing: %s\n' "$project_root/$asset" >&2

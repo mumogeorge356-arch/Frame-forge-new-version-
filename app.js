@@ -111,6 +111,13 @@
   function taskCard(task, done) {
     const card = document.createElement('article');
     card.className = `task-card${done ? ' done-task' : ''}`;
+    card.id = `task-${task.id}`;
+    if (typeof task.historyTitle === 'string' && task.historyTitle.trim()) {
+      const heading = document.createElement('h3');
+      heading.className = 'task-card-title';
+      heading.textContent = task.historyTitle.trim();
+      card.append(heading);
+    }
     const text = document.createElement('p');
     text.className = 'task-card-text';
     text.textContent = task.text;
@@ -275,7 +282,62 @@
     const doneCount = document.getElementById('completed-count');
     if (activeCount) activeCount.textContent = String(active.length);
     if (doneCount) doneCount.textContent = String(done.length);
+    window.dispatchEvent(new CustomEvent('frameforge-tasks-updated'));
+    if (location.hash.startsWith('#task-')) {
+      let taskId = location.hash.slice(6);
+      try { taskId = decodeURIComponent(taskId); } catch {}
+      requestAnimationFrame(() => {
+        const target = document.getElementById(`task-${taskId}`);
+        if (!target) return;
+        target.scrollIntoView({ block: 'center', behavior: document.documentElement.dataset.reduceMotion === 'true' ? 'auto' : 'smooth' });
+        target.classList.add('navigation-target');
+        window.setTimeout(() => target.classList.remove('navigation-target'), 1800);
+      });
+    }
   }
+
+  window.FrameforgeTasks = {
+    list() { return parseTasks().map(task => ({ ...task })); },
+    async renameHistory(taskId, title) {
+      const cleanTitle = typeof title === 'string' ? title.trim() : '';
+      if (!cleanTitle || cleanTitle.length > 80) throw new Error('Enter a title between 1 and 80 characters.');
+      const tasks = parseTasks();
+      const task = tasks.find(row => row.id === taskId);
+      if (!task) throw new Error('That saved task is no longer available.');
+      task.historyTitle = cleanTitle;
+      task.updatedAt = new Date().toISOString();
+      saveTasks(tasks);
+      const user = Boolean(window.FrameforgeFirebase?.user);
+      const cloudRecord = user && Array.isArray(cloudTasks) && cloudTasks.some(row => row.id === taskId);
+      let synced = !user || !cloudRecord;
+      let syncError = '';
+      if (cloudRecord) {
+        try { await window.FrameforgeFirebase.updateTask(task); cloudTasks = tasks.map(row => ({ ...row })); synced = true; }
+        catch (error) { cloudTasks = null; syncError = error.message || 'Cloud sync failed.'; }
+      }
+      renderTasks();
+      return { synced, localOnly: user && !cloudRecord, syncError };
+    },
+    async deleteHistory(taskId) {
+      const tasks = parseTasks();
+      const task = tasks.find(row => row.id === taskId);
+      if (!task) throw new Error('That saved task is no longer available.');
+      try { await deleteAttachments(task.attachments?.map(file => file.id)); }
+      catch (error) { console.warn('Could not remove one or more local task attachments:', error); }
+      const remaining = tasks.filter(row => row.id !== taskId);
+      saveTasks(remaining);
+      const user = Boolean(window.FrameforgeFirebase?.user);
+      const cloudRecord = user && Array.isArray(cloudTasks) && cloudTasks.some(row => row.id === taskId);
+      let synced = !user || !cloudRecord;
+      let syncError = '';
+      if (cloudRecord) {
+        try { await window.FrameforgeFirebase.deleteTask(taskId); cloudTasks = remaining.map(row => ({ ...row })); synced = true; }
+        catch (error) { cloudTasks = null; syncError = error.message || 'Cloud delete failed.'; }
+      }
+      renderTasks();
+      return { synced, localOnly: user && !cloudRecord, syncError };
+    }
+  };
 
   async function authenticate(create) {
     const email = prompt('Email address for your Frameforge account:');
@@ -390,6 +452,7 @@
       status: 'in-progress',
       createdAt: new Date().toISOString(),
     };
+    task.updatedAt = task.createdAt;
     try {
       task.attachments = await saveAttachments(id, files);
       const tasks = parseTasks();
@@ -411,6 +474,7 @@
           const result = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(result.error || 'The assistant could not process this task.');
           task.assistantResult = result;
+          task.updatedAt = new Date().toISOString();
           saveTasks(tasks);
           if (window.FrameforgeFirebase?.user) await window.FrameforgeFirebase.saveTask(task).catch(error => {
             cloudTasks = null;
@@ -418,6 +482,7 @@
           });
         } catch (error) {
           task.assistantResult = { text: error.message || 'The assistant could not process this task. The task remains saved.' };
+          task.updatedAt = new Date().toISOString();
           saveTasks(tasks);
         }
       }
@@ -444,6 +509,7 @@
       renderTasks();
       return;
     }
+    task.updatedAt = new Date().toISOString();
     saveTasks(tasks);
     if (window.FrameforgeFirebase?.user) await window.FrameforgeFirebase.updateTask(task).catch(error => { cloudTasks = null; console.error('Firestore update failed:', error); const feedback = document.getElementById('cloud-sync-status') || document.getElementById('story-help'); if (feedback) feedback.textContent = `Updated locally, but cloud sync failed: ${error.message}. Check Firestore setup and rules.`; });
     renderTasks();

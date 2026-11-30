@@ -21,7 +21,7 @@
   const timeText = time => { const n = Math.max(0, Number(time) || 0); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(Math.floor(n % 60)).padStart(2, '0')}.${Math.floor((n % 1) * 10)}`; };
   function saveProject() {
     const safe = state.layers.map(({ image, videoEl, imageUrl, ...layer }) => layer);
-    const projectData = { layers: safe, project: state.project, frames: state.frames, trimStart: state.trimStart, trimEnd: state.trimEnd };
+    const projectData = { layers: safe, project: state.project, frames: state.frames, trimStart: state.trimStart, trimEnd: state.trimEnd, updatedAt: new Date().toISOString() };
     try { localStorage.setItem(STORE, JSON.stringify(projectData)); } catch { /* storage is optional */ }
     if (window.FrameforgeFirebase?.user) {
       clearTimeout(cloudSaveTimer);

@@ -59,6 +59,7 @@ window.FrameforgeFirebase = {
   async saveTask(task) {
     const current = await requireUser();
     const { id, text, status, createdAt } = task;
+    const historyTitle = typeof task.historyTitle === 'string' ? task.historyTitle.trim().slice(0, 80) : '';
     const attachments = Array.isArray(task.attachments) ? task.attachments.map(({ id: attachmentId, name, type, size }) => ({ id: attachmentId, name, type, size })) : [];
     const assistantResult = task.assistantResult && typeof task.assistantResult.text === 'string'
       ? {
@@ -69,7 +70,7 @@ window.FrameforgeFirebase = {
           sources: Array.isArray(task.assistantResult.sources) ? task.assistantResult.sources.slice(0, 3).map(source => ({ url: String(source.url || '').slice(0, 2000), error: source.error ? String(source.error).slice(0, 200) : '' })) : [],
         }
       : null;
-    await setDoc(doc(db, 'users', current.uid, 'tasks', id), { text, status, createdAt, attachments, ...(assistantResult ? { assistantResult } : {}), updatedAt: serverTimestamp() });
+    await setDoc(doc(db, 'users', current.uid, 'tasks', id), { text, status, createdAt, attachments, ...(historyTitle ? { historyTitle } : {}), ...(assistantResult ? { assistantResult } : {}), updatedAt: serverTimestamp() });
   },
   async updateTask(task) { return this.saveTask(task); },
   async deleteTask(id) {
