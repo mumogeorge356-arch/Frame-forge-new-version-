@@ -19,6 +19,7 @@
   const remote = new Set('Roboto|Inter|Open+Sans|Montserrat|Poppins|Lato|Nunito|Source+Sans+3|Merriweather|Playfair+Display|Libre+Baskerville|Lora|Roboto+Slab|Zilla+Slab|Arvo|Bitter|Bebas+Neue|Anton|Oswald|League+Spartan|Archivo+Black|Bungee|Pacifico|Dancing+Script|Great+Vibes|Sacramento|Satisfy|Lobster|Allura|Alex+Brush|Tangerine|Pinyon+Script|Parisienne|Quicksand|Comfortaa|Varela+Round|Fredoka|Josefin+Sans|Outfit|Roboto+Condensed|Archivo+Narrow|Barlow+Condensed|Special+Elite|Rye|Alfa+Slab+One|Press+Start+2P|VT323|Silkscreen|Share+Tech+Mono'.split('|'));
   const catalog=Object.entries(groups).flatMap(([category,names])=>names.split(',').map(raw=>{const name=raw.trim();return {name,category,available:remote.has(name.replaceAll(' ','+'))||['Arial','Helvetica','Times New Roman','Georgia','Garamond','Rockwell','Courier New','Consolas','System UI'].includes(name),family:`"${name}", sans-serif`};}));
   let prefs;try{prefs=JSON.parse(localStorage.getItem('frameforge.font-prefs')||'{}')}catch{prefs={}};prefs.favorites=prefs.favorites||[];prefs.recent=prefs.recent||[];
+  const comparisonFonts=[];
   function openFontDb(){if(!window.indexedDB)return Promise.reject(new Error('IndexedDB unavailable'));return new Promise((resolve,reject)=>{const r=indexedDB.open('frameforge-fonts',1);r.onupgradeneeded=()=>r.result.createObjectStore('fonts',{keyPath:'name'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
   async function loadLocalFont(name){try{const db=await openFontDb();const data=await new Promise((res,rej)=>{const r=db.transaction('fonts').objectStore('fonts').get(name);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});if(data){const face=new FontFace(name,data.blob);await face.load();document.fonts.add(face);return true}}catch{}return false}
   async function activateFont(font){const layer=selectedLayer();if(!layer||layer.type!=='text'||layer.locked)return say('Select an unlocked text layer first.');layer.fontFamily=`"${font.name}", sans-serif`;layer.fontName=font.name;if(font.remote){const href=`https://fonts.googleapis.com/css2?family=${font.remote}:ital,wght@0,400;0,700;1,400;1,700&display=swap`;if(!document.querySelector(`[data-font-link="${font.remote}"]`)){const link=document.createElement('link');link.rel='stylesheet';link.href=href;link.dataset.fontLink=font.remote;document.head.append(link)}await document.fonts.load(`${layer.fontStyle||'normal'} ${layer.fontWeight||700} 32px "${font.name}"`).catch(()=>[]);}else await loadLocalFont(font.name);prefs.recent=[font.name,...prefs.recent.filter(n=>n!==font.name)].slice(0,12);localStorage.setItem('frameforge.font-prefs',JSON.stringify(prefs));saveProject();renderFontCards();draw();$('font-selected').textContent=`${font.name}${font.available?' · available/fallback':' · preview/fallback only'}`;}
@@ -39,8 +40,69 @@
       const favorite=document.createElement('button');favorite.type='button';favorite.className='star';favorite.textContent=prefs.favorites.includes(f.name)?'★':'☆';
       favorite.setAttribute('aria-label',`${prefs.favorites.includes(f.name)?'Remove':'Add'} ${f.name} ${prefs.favorites.includes(f.name)?'from':'to'} favourites`);favorite.setAttribute('aria-pressed',prefs.favorites.includes(f.name)?'true':'false');
       favorite.onclick=()=>{prefs.favorites=prefs.favorites.includes(f.name)?prefs.favorites.filter(x=>x!==f.name):[...prefs.favorites,f.name];localStorage.setItem('frameforge.font-prefs',JSON.stringify(prefs));renderFontCards()};
-      card.append(select,favorite);box.append(card);
+      const compare=document.createElement('button');compare.type='button';compare.className='font-compare-toggle';
+      const isCompared=comparisonFonts.includes(f.name);compare.setAttribute('aria-pressed',isCompared?'true':'false');compare.textContent=isCompared?'✓ In comparison':'＋ Compare';
+      compare.setAttribute('aria-label',`${isCompared?'Remove':'Add'} ${f.name} ${isCompared?'from':'to'} font comparison`);compare.onclick=()=>toggleFontComparison(f.name);
+      card.append(select,favorite,compare);box.append(card);
     });
+    renderFontComparison();
+  }
+  function remoteFontId(name){const id=name.replaceAll(' ','+');return remote.has(id)?id:null;}
+  function ensureFontPreviewLink(name){
+    const id=remoteFontId(name);if(!id||document.querySelector(`[data-font-link="${id}"]`))return id;
+    const link=document.createElement('link');link.rel='stylesheet';link.href=`https://fonts.googleapis.com/css2?family=${id}:ital,wght@0,400;0,700;1,400;1,700&display=swap`;link.dataset.fontLink=id;document.head.append(link);return id;
+  }
+  async function toggleFontComparison(name){
+    const existing=comparisonFonts.indexOf(name);
+    if(existing>=0)comparisonFonts.splice(existing,1);
+    else{
+      if(comparisonFonts.length>=3){say('Compare up to three fonts at once. Remove a font to add another.');return;}
+      comparisonFonts.push(name);
+      renderFontCards();
+      const font=catalog.find(item=>item.name===name);
+      if(font){
+        const id=ensureFontPreviewLink(name);
+        if(id)await document.fonts.load(`${selectedLayer()?.fontStyle||'normal'} ${selectedLayer()?.fontWeight||400} 32px "${name}"`).catch(()=>[]);
+        else if(font.category==='My fonts')await loadLocalFont(name);
+      }
+    }
+    renderFontCards();
+  }
+  function renderFontComparison(){
+    const panel=$('font-comparison'),grid=$('font-comparison-grid');if(!panel||!grid)return;
+    const layer=selectedLayer(),canApply=!!layer&&layer.type==='text'&&!layer.locked;
+    const count=$('font-comparison-count');count.textContent=`${comparisonFonts.length} of 3 selected`;
+    panel.hidden=comparisonFonts.length===0;grid.replaceChildren();
+    comparisonFonts.forEach(name=>{
+      const font=catalog.find(item=>item.name===name);if(!font)return;
+      const card=document.createElement('article');card.className='font-comparison-card';card.setAttribute('role','listitem');
+      const heading=document.createElement('div');heading.className='font-comparison-heading';
+      const title=document.createElement('strong');title.textContent=name;
+      const detail=document.createElement('small');detail.textContent=`${font.category} · ${font.available?'mapped/system; availability may vary':'fallback-only catalog entry'}`;
+      heading.append(title,detail);
+      const preview=document.createElement('p');preview.className='font-comparison-preview';preview.textContent=$('font-sample').value||'Aa';preview.style.fontFamily=font.family;
+      preview.style.fontWeight=String(layer?.fontWeight||400);preview.style.fontStyle=layer?.fontStyle||'normal';
+      const actions=document.createElement('div');actions.className='font-comparison-actions';
+      const apply=document.createElement('button');apply.type='button';apply.textContent='Use this font';apply.disabled=!canApply;
+      apply.setAttribute('aria-label',`Apply ${name} to selected text layer`);
+      apply.onclick=()=>activateFont({...font,remote:remoteFontId(name)});
+      const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label',`Remove ${name} from comparison`);
+      remove.onclick=()=>toggleFontComparison(name);
+      actions.append(apply,remove);card.append(heading,preview,actions);grid.append(card);
+    });
+  }
+  function createFontComparisonUI(){
+    if($('font-comparison'))return;
+    const panel=document.createElement('section');panel.className='font-comparison';panel.id='font-comparison';panel.hidden=true;
+    panel.setAttribute('aria-labelledby','font-comparison-title');
+    const heading=document.createElement('div');heading.className='font-comparison-toolbar';
+    const title=document.createElement('strong');title.id='font-comparison-title';title.textContent='Side-by-side comparison';
+    const count=document.createElement('span');count.id='font-comparison-count';count.textContent='0 of 3 selected';count.setAttribute('role','status');count.setAttribute('aria-live','polite');
+    const clear=document.createElement('button');clear.type='button';clear.id='font-compare-clear';clear.textContent='Clear all';clear.onclick=()=>{comparisonFonts.length=0;renderFontCards()};
+    heading.append(title,count,clear);
+    const grid=document.createElement('div');grid.className='font-comparison-grid';grid.id='font-comparison-grid';grid.setAttribute('role','list');
+    const note=document.createElement('small');note.className='font-comparison-note';note.textContent='All samples use the preview text and selected text-layer weight/style. Unmapped fonts may display a system fallback; external font previews need network access.';
+    panel.append(heading,grid,note);$('font-cards').insertAdjacentElement('afterend',panel);
   }
   async function restoreLocalFonts(){
     try{
@@ -382,13 +444,14 @@
   $('play-toggle').addEventListener('click',play);$('scrubber').addEventListener('input',event=>{state.time=Number(event.target.value)/10;if(state.videoUrl)video.currentTime=state.time;draw();});
   $('trim-start').addEventListener('click',()=>{state.trimStart=clamp(state.time,0,state.trimEnd-.1);updateTimeline();saveProject();});$('trim-end').addEventListener('click',()=>{state.trimEnd=clamp(state.time,state.trimStart+.1,state.duration);updateTimeline();saveProject();});
   $('add-keyframe').addEventListener('click',addKeyframe);$('add-frame').addEventListener('click',addFrame);$('export-video').addEventListener('click',exportVideo);$('export-gif').addEventListener('click',exportGif);
+  createFontComparisonUI();
   Object.keys(groups).forEach(name=>{const o=document.createElement('option');o.value=name;o.textContent=name;$('font-category').append(o)});
   ['input','change'].forEach(type=>{$('font-search').addEventListener(type,renderFontCards);$('font-category').addEventListener(type,renderFontCards);$('font-sample').addEventListener(type,renderFontCards)});
   $('font-favorites').onclick=()=>{$('font-favorites').setAttribute('aria-pressed',$('font-favorites').getAttribute('aria-pressed')!=='true');renderFontCards()};$('font-recents').onclick=()=>{$('font-recents').setAttribute('aria-pressed',$('font-recents').getAttribute('aria-pressed')!=='true');renderFontCards()};
   $('text-content').addEventListener('input',e=>{const l=selectedLayer();if(l?.type==='text'&&!l.locked){l.text=e.target.value.slice(0,500);saveProject();draw()}});
   $('text-size').oninput=e=>{const l=selectedLayer();if(l?.type==='text'){l.fontSize=Number(e.target.value);$('text-size-value').value=`${l.fontSize} px`;saveProject();draw()}};
-  $('font-weight').oninput=e=>{const l=selectedLayer();if(l?.type==='text'){l.fontWeight=Number(e.target.value);$('font-weight-value').value=e.target.value;saveProject();draw()}};
-  $('font-italic').onchange=e=>{const l=selectedLayer();if(l?.type==='text'){l.fontStyle=e.target.checked?'italic':'normal';saveProject();draw()}};$('text-color').oninput=e=>{const l=selectedLayer();if(l?.type==='text'){l.color=e.target.value;saveProject();draw()}};
+  $('font-weight').oninput=e=>{const l=selectedLayer();if(l?.type==='text'){l.fontWeight=Number(e.target.value);$('font-weight-value').value=e.target.value;saveProject();draw();renderFontComparison()}};
+  $('font-italic').onchange=e=>{const l=selectedLayer();if(l?.type==='text'){l.fontStyle=e.target.checked?'italic':'normal';saveProject();draw();renderFontComparison()}};$('text-color').oninput=e=>{const l=selectedLayer();if(l?.type==='text'){l.color=e.target.value;saveProject();draw()}};
   $('font-import').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!/\.(woff2?|ttf|otf)$/i.test(f.name)||f.size>5*1024*1024)return say('Choose a WOFF/WOFF2/TTF/OTF font no larger than 5 MB.');const name=f.name.replace(/\.(woff2?|ttf|otf)$/i,'').replace(/[^\w -]/g,'').slice(0,48)||'Imported Font';try{const fontUrl=URL.createObjectURL(f);const face=new FontFace(name,`url(${fontUrl})`);await face.load();document.fonts.add(face);URL.revokeObjectURL(fontUrl);const db=await openFontDb();await new Promise((res,rej)=>{const r=db.transaction('fonts','readwrite').objectStore('fonts').put({name,blob:f});r.onsuccess=res;r.onerror=()=>rej(r.error)});catalog.push({name,category:'My fonts',available:true,family:`"${name}", sans-serif`});if(!$('font-category').querySelector('[value="My fonts"]')){const opt=document.createElement('option');opt.value='My fonts';opt.textContent='My fonts';$('font-category').append(opt)}$('font-category').value='My fonts';renderFontCards();say(`Imported “${name}” locally.`)}catch(err){say(`Font could not be loaded or saved: ${err.message}`)}};
   renderFontCards();
   loadProject();

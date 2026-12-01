@@ -14,3 +14,25 @@
 .font-card .star{position:absolute;z-index:1;top:3px;right:3px;display:grid;place-items:center;width:26px;min-height:26px;padding:0;border:0;border-radius:6px;background:#211f29;color:#d1baff;font-size:13px;cursor:pointer}
 .font-card .star:hover,.font-card .star[aria-pressed=true]{background:#383047;color:#f0ddff}
 .font-card-select:focus-visible,.font-card .star:focus-visible{outline:2px solid #d0baff;outline-offset:2px}
+
+/* Typography Studio font comparison tray. */
+.font-compare-toggle{display:block;width:calc(100% - 12px);min-height:27px;margin:0 6px 6px;padding:4px 6px;border:1px solid #514963;border-radius:6px;background:#292432;color:#e1d2ff;font-size:9px;font-weight:650;cursor:pointer}
+.font-compare-toggle[aria-pressed=true]{border-color:#ac91e8;background:#342b45;color:#eadfff}
+.font-comparison{margin-top:8px;padding:9px;border:1px solid #49405a;border-radius:9px;background:linear-gradient(145deg,#1d1a26,#15141b)}
+.font-comparison[hidden]{display:none}
+.font-comparison-toolbar{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.font-comparison-toolbar strong{flex:1;color:#eee8f8;font-size:10px}
+.font-comparison-toolbar span{color:#aaa0bd;font-size:8px;white-space:nowrap}
+.font-comparison-toolbar button,.font-comparison-actions button{min-height:26px;padding:4px 7px;border:1px solid #514963;border-radius:6px;background:#292432;color:#ddd2ef;font-size:8px;font-weight:650;cursor:pointer}
+.font-comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.font-comparison-card{min-width:0;padding:7px;border:1px solid #3b3745;border-radius:8px;background:#211f29}
+.font-comparison-heading strong,.font-comparison-heading small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.font-comparison-heading strong{color:#f1edf6;font-size:9px}
+.font-comparison-heading small{margin-top:3px;color:#9993a4;font-size:7px;line-height:1.35;white-space:normal}
+.font-comparison-preview{display:grid;place-items:center;min-height:68px;margin:7px 0;padding:8px;border:1px solid #383341;border-radius:6px;background:#17151d;color:#f4efff;font-size:20px;line-height:1.25;text-align:center;overflow-wrap:anywhere}
+.font-comparison-actions{display:grid;gap:4px}
+.font-comparison-actions button:first-child{border-color:#665482;background:#30283d;color:#eadfff}
+.font-comparison-actions button:disabled{opacity:.5;cursor:not-allowed}
+.font-comparison-note{display:block;margin-top:7px;color:#958da1;font-size:8px;line-height:1.4}
+.font-compare-toggle:focus-visible,.font-comparison button:focus-visible{outline:2px solid #d0baff;outline-offset:2px}
+@media(max-width:420px){.font-comparison{padding:7px}.font-comparison-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.font-comparison-preview{min-height:76px;font-size:18px}}
