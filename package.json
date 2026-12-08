@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "sh scripts/build-static.sh dist",
+    "test": "node --test tests/unit/*.test.js",
     "cap:sync": "npm run build && cap sync",
     "cap:sync:android": "npm run build && cap sync android",
     "cap:open:android": "cap open android"

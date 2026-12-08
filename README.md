@@ -1,65 +1,70 @@
-# Frameforge — local task workspace and video editor
-Frameforge is a static browser application with a Home task composer, a focused Tasks page, and a separate Edit Video workspace. The task composer supports local voice recording, photo/video capture, and file attachments. Tasks have In progress and Done states. The editor provides a browser-based timeline/compositor and local WebM/GIF exports.
+# FrameForge Studio
 
-## Run it
+FrameForge Studio is a browser-based personal task workspace and video editor. The Home page captures tasks, local attachments, voice notes and story ideas. Tasks can be tracked as in progress or done. The separate editor arranges local footage and media on a timeline and exports browser-supported WebM or GIF output.
 
-Run the dependency-free Node server from the project root (do not open pages through `file://`; Firebase ES modules require HTTP or HTTPS):
+The deployed application does not call Manus services. Manus is used only as the development and editing platform for this repository. The runtime has no `MANUS_API_URL` or `MANUS_API_KEY` dependency.
 
-```bash
-FRAMEFORGE_STATIC_DIR=. node server.js
-```
+## Run and test locally
 
-Then open `http://localhost:3000`.
-
-## Firebase Authentication, Firestore, and local media
-
-The static client is configured for Firebase project `gjoe-video-editor` in [`firebase.js`](firebase.js). Email/Password Authentication must be enabled in Firebase Console, and the deployed site's domain must be permitted under Authentication's authorized domains. The browser client config is intended to be public; it is not a service-account credential. Never place a service-account key or private API secret in this static site.
-
-The app calls `getFirestore(app)` without a database ID, so Firebase uses the project's default `(default)` Firestore database. The project owner reports that database is in `us-central1`; this app does not create, select, or change database locations. Firebase Storage is not used; there is no media upload.
-
-After signing in on Home, task details, status, and attachment metadata sync to `/users/{uid}/tasks/{taskId}`. Editor layer/settings metadata syncs to `/users/{uid}/projects/editor`. Existing browser-local tasks are **not** automatically imported into an account. Older story/project drafts may be migrated locally into the In progress list, but that migration does not upload them. Only the signed-in user's UID path is addressed. When unauthenticated or Firestore is unavailable, local task persistence remains available. Sign-in uses Firebase's persisted browser session; sign-out is on Home.
-
-Binary task attachments remain in this browser's IndexedDB. Video, image, and audio source files in the editor are temporary object URLs; they are not saved to Firestore or uploaded. Firestore stores only task text/status, attachment names/types/sizes/IDs, and editor settings/layer metadata. Cloud editor metadata cannot bring media binaries to another browser: reselect source media there. Local display-name preferences remain in this browser.
-
-### Publish the Firestore rules
-
-[`firestore.rules`](firestore.rules) allows task and project reads/writes only to an authenticated user whose UID matches `{userId}`, then denies all other document paths. To apply it, open Firebase Console for `gjoe-video-editor`, choose **Firestore Database → Rules**, replace the editor contents with the complete `firestore.rules` file, and click **Publish**. Confirm the app's `(default)` database is the target. Do not broaden the rules to `allow read, write: if true`.
-
-**Console status:** The project owner reports the default database exists in `us-central1`. The rules file is present in the repository, but Firebase Console access was blocked by Google's account-recovery page during this task, so the live database configuration, deployed rules, and authenticated read/write behavior could not be verified. Treat cloud sync as pending until the rules are published and tested.
-
-### Manual smoke check after rule publication
-
-1. Serve the site over localhost/HTTPS, create a test account from Home, and submit a text task. Confirm it appears on Tasks and in Firestore under that test user's UID.
-2. Mark it Done, reopen it, and delete it; check each change in Firestore.
-3. Sign out and sign in again as the same user; confirm the task list returns. Test a different account and verify it sees only its own records.
-4. Attach a small file and confirm its metadata syncs while the binary remains only in the originating browser's IndexedDB. Do not expect it on a second device.
-5. Change an editor setting while signed in, reload Edit Video, and confirm the metadata restores. Imported media itself must be reselected.
-6. With rules unavailable or the network disconnected, confirm the app reports the cloud error and local task operations remain available.
-
-## Local editor and media limits
-
-The editor uses the browser's native media decoder, Canvas, `MediaRecorder`, and an in-page GIF encoder. Add a video, then use Add media for additional video overlays, images, or audio. Layer and adjustment settings are saved in local storage and, while signed in, sync to Firestore. Imported source binaries are temporary object URLs and are never uploaded, so reselect media after reloading. This is a compact browser-based compositor rather than a full nonlinear multitrack editor: the primary clip sets the timeline duration, secondary video overlays follow its playhead, and groups are named overlay-stack labels rather than nested group transforms. Masks are circular/rounded crops or clips to the primary-footage bounds. WebM export requires a supported browser encoder and media capture. Source-audio capture depends on browser support; a separate audio source is available for preview, but mixed-audio capture is not guaranteed across browsers. GIF export is silent, limited to eight seconds at 320 × 180 and 12 frames per second, with a 256-colour palette. Browser codec, file size, memory, and CPU constraints apply.
-
-Microphone recording requires permission and works on HTTPS or localhost.
-
-## AI task processing and Pixabay
-
-After a signed-in user sends a text task, Frameforge saves the task locally and then sends its text to the built-in Manus LLM using the project's platform credits. The assistant may answer the request, search existing Pixabay photos or video clips through the configured Pixabay API, and retrieve bounded text from up to three public HTTP/HTTPS links included in the task. It chooses the largest image size and video stream returned by the API (full-resolution image URLs are only present for accounts approved for full API access). Pixabay supplies stock media, not AI generation. Results include Pixabay source links and are cached for 24 hours; image hotlinks are only temporary search-result previews. The Pixabay key and Manus service credentials are read only by the server; never copy them into browser code.
-
-Home also provides a separate **Generate story** action. A signed-in user can enter an idea and request three distinct titled drafts from the built-in Manus LLM; each request may consume the project's platform credits. The idea is sent to the authenticated `/api/story/generate` route, which accepts up to 2,000 characters and returns bounded plain-text drafts. Selecting a result only copies it into the composer for review or editing: generating does not create a task, save a story, or write to Firestore. The idea is not persisted by the generation route, and local attachments are not sent. Signing in is required; if generation fails, the idea stays in the composer for retry.
-
-Task AI processing and story generation require Firebase sign-in. If a task's AI call fails, the task remains saved locally and the response describes the status. Attached files remain in IndexedDB and are not sent to either AI route. Public links must resolve to public IPv4 addresses and use standard HTTP/HTTPS ports; redirects, credential-bearing links, sign-in pages, localhost/private addresses, non-text pages, oversized pages, and slow requests are not fetched. Retrieved page text is treated as untrusted input and may be sent to the platform LLM. The task assistant is restricted to Pixabay stock-media search and supplied public-page retrieval; it cannot sign in, execute code, access private resources, or change accounts. Each signed-in task submission and story-generation request may consume platform credits; Pixabay searches use the configured Pixabay account's API quota. Pixabay's [API documentation](https://pixabay.com/api/docs/) covers its image and video search endpoints, media-size fields, attribution, caching and hotlinking rules.
-
-The backend serves static pages, `/api/ai/run`, and `/api/story/generate`. For a production hybrid deployment, build the static output into `dist`, use the root `Dockerfile` for the Node container, route `/api/*` to the server and remaining page/assets to static output, and use `/api/health` as the unauthenticated container health endpoint. The project owner must configure the deployment before the production API is available; local preview uses the Node server directly.
-
-## Google Drive and OneDrive
-
-Cloud file picking is not connected yet. Before adding it, create a Google Cloud Web OAuth client and a browser-restricted API key, enable the Drive API, and register the final site origin. For OneDrive, create a Microsoft Entra single-page app registration, configure the final origin/redirect, and grant delegated file-read permission. The Home page links to each provider's current setup documentation. Do not place provider client secrets or passwords in this static app.
-
-## Pixabay API smoke test
-
-The standalone `test-pixabay.js` script tests the Pixabay image endpoint using a key supplied as an environment variable. Keep the key out of source control:
+Use Node.js 22 or newer. From the repository root:
 
 ```bash
-PIXABAY_API_KEY="your-key" node test-pixabay.js sunset
+npm test
+npm run build
+FRAMEFORGE_STATIC_DIR=dist node server.js
 ```
+
+Then open <http://localhost:3000>. The test suite uses Node's built-in test runner and mocked provider/Pixabay responses; it does not consume external API quota. `/api/health` is an unauthenticated health check.
+
+## Optional AI providers
+
+AI is disabled by default. Task responses and story drafts need an AI provider, but the app itself, local editor, task storage and Pixabay search do not require one. Select exactly one provider with `FRAMEFORGE_AI_PROVIDER`:
+
+- `none` (default) disables AI calls.
+- `openai` uses `OPENAI_API_KEY` and `OPENAI_MODEL`. Optionally set `OPENAI_BASE_URL`; it defaults to `https://api.openai.com/v1`.
+- `openai-compatible` uses `FRAMEFORGE_AI_BASE_URL`, `FRAMEFORGE_AI_API_KEY` and `FRAMEFORGE_AI_MODEL` for a compatible external service.
+- `agnes` is an optional OpenAI-compatible provider. It uses `AGNES_API_KEY`, `AGNES_MODEL` (default `agnes-2.5-flash`) and optionally `AGNES_API_BASE_URL` (default `https://apihub.agnes-ai.com/v1`). The official Agnes documentation describes its OpenAI-style interface and base URL; the official integration repository lists the default text model ([API overview](https://wiki.agnes-ai.com/en/docs/overview), [Agnes AI skills and model catalog](https://github.com/AgnesAI-Labs/skills)).
+
+For example, in a local shell:
+
+```bash
+FRAMEFORGE_AI_PROVIDER=openai-compatible \
+FRAMEFORGE_AI_BASE_URL=https://api.example.com/v1 \
+FRAMEFORGE_AI_API_KEY=your-key \
+FRAMEFORGE_AI_MODEL=your-model \
+FRAMEFORGE_STATIC_DIR=dist node server.js
+```
+
+For Vercel, configure only the keys for the provider you choose as server-side Environment Variables in the project dashboard, then redeploy. Never put provider keys in client files, commit them, or return them to the browser. Provider usage may incur charges or quota limits under that provider's account. No provider is selected or required by default. Agnes, Pixabay and the Manus development platform are not prerequisites for another provider to work.
+
+The generic adapter sends OpenAI-compatible chat-completion messages to the configured provider. It does not make tool calls. AI-generated stories and task answers are distinct from stock-media search. When a task includes public links, bounded excerpts from those links may be included in the request to the selected AI provider; do not include confidential information in links or task text.
+
+## Independent Pixabay search
+
+Home includes a separate Pixabay search control for photos and videos. It calls `/api/pixabay/search` directly and does not route through the AI adapter. Set `PIXABAY_API_KEY` as a server-side environment variable to enable it. The route accepts authenticated searches, uses safe search, returns up to five results with Pixabay source links, and validates returned asset URLs before they reach the browser. Searching Pixabay does not require an AI provider; configuring an AI provider does not require Pixabay.
+
+The Pixabay key has its own account quota and must remain server-side. The browser UI requires a signed-in Firebase account to use the API, but not an AI provider. Image/video search returns existing Pixabay stock media, not generated content. The optional `test-pixabay.js` script can manually exercise the image endpoint with a key in the environment; avoid putting the key in shell history or logs.
+
+## Firebase, identity and local data
+
+Firebase Authentication and Firestore are a separate application identity/sync layer, not Manus runtime authentication. The static client is configured for Firebase project `gjoe-video-editor` in [`firebase.js`](firebase.js). Email/Password Authentication must be enabled in Firebase Console, and the deployed site's domain must be allowed under Authentication's authorized domains. The browser client configuration is intended to be public; it is not a service-account credential. Never put a service-account key or private API secret in the static site.
+
+Signed-in task details, status and attachment metadata sync under `/users/{uid}/tasks/{taskId}`. Editor layer/settings metadata syncs under `/users/{uid}/projects/editor`. Existing browser-local tasks are not automatically imported into an account. Binary task attachments remain in this browser's IndexedDB. Editor media uses temporary object URLs and is not uploaded or saved to Firestore. When unauthenticated or when Firestore is unavailable, local task and editor functionality remains available; API-backed task AI, story generation and Pixabay searches require Firebase sign-in.
+
+[`firestore.rules`](firestore.rules) restricts task/project reads and writes to the authenticated user's UID path and denies other document paths. Publish it from Firebase Console under **Firestore Database → Rules** for the `(default)` database. The project owner previously reported that the database exists in `us-central1`; live rules and authenticated CRUD still need to be confirmed in Firebase Console. Do not broaden the rules to public access.
+
+## Task and story behavior
+
+Sending a text task saves it locally first. With a signed-in user and a configured AI provider, the task text is sent to `/api/ai/run`; if the provider is disabled or fails, the saved task remains available and shows an error. Attachments are not sent to the AI provider. Story generation is a separate explicit action at `/api/story/generate`: a signed-in user can request three titled drafts from an idea of up to 2,000 characters. Choosing a draft places it in the composer for review; it is not automatically submitted or saved as a task.
+
+The server verifies Firebase ID tokens and derives the user identity from the verified token. It applies request size limits, per-user throttling and time budgets. Public link retrieval is limited to up to three explicitly supplied HTTP/HTTPS links. Credential-bearing URLs, redirects, private/local addresses, unsupported content types and oversized/slow pages are rejected. Public excerpts are untrusted input and may be sent to the selected AI provider. Local media binaries are excluded.
+
+## Editor limits
+
+The editor uses browser media decoding, Canvas, `MediaRecorder` and an in-page GIF encoder. WebM export depends on browser encoder support. GIF export is silent and limited to eight seconds at 320 × 180 and 12 frames per second, with a 256-colour palette. Browser codec, file size, memory and CPU constraints apply. Audio capture and mixing vary by browser. Microphone recording requires permission and works on HTTPS or localhost.
+
+Cloud file picking is not connected. Before adding it, configure a Google Drive Web OAuth client and browser-restricted API key, enable the Drive API, and register the final site origin. For OneDrive, configure a Microsoft Entra single-page app and delegated file-read permission.
+
+## Deployment
+
+The repository's `main` branch is connected to the Vercel project `frameforge-new-version`; pushes to that branch continue the Git-based production deployment workflow. Vercel documents production deployments from the configured production branch in its [Git deployment guide](https://vercel.com/docs/deployments/git). Add AI provider and Pixabay keys only through Vercel project Environment Variables. After changing environment variables, redeploy for the server runtime to receive them.

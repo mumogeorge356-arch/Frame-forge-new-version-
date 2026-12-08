@@ -83,15 +83,30 @@
               <button class="send-button" type="submit" aria-label="Send task" title="Send task"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
             </div>
             <div id="attachment-list" class="attachment-list" aria-live="polite"></div>
-            <p class="help-note story-credit-note" id="story-credit-note">Sign in to generate three story drafts (up to 2,000 idea characters). Each generation may use platform AI credits. Drafts stay here until you choose one and send it yourself.</p>
+            <p class="help-note story-credit-note" id="story-credit-note">Sign in and configure an AI provider to generate three story drafts (up to 2,000 idea characters). Your selected provider may charge for usage. Drafts stay here until you choose one and send it yourself.</p>
             <p class="story-status" id="story-status" role="status" aria-live="polite"></p>
             <section class="story-results" id="story-results" aria-label="Generated story drafts" hidden></section>
           </form>
-          <p class="help-note" id="story-help">Sign in to sync task details with Firestore. Existing local tasks are not migrated automatically. Attached files stay on the device where they were added. Voice recording requires microphone permission.</p>
+          <p class="help-note" id="story-help">Sign in to sync task details and use API features. Task answers and story drafts need a configured AI provider, which may charge for usage; Pixabay search is separate. Existing local tasks are not migrated automatically. Attached files stay on the device where they were added. Voice recording requires microphone permission.</p>
         </div>
         <aside class="side-panel">
           <div class="panel"><span class="eyebrow">Your workflow</span><h2>Keep momentum visible</h2><p class="subtle">New items start in progress. Mark them complete when they’re done.</p><a class="text-link" href="tasks.html">View task list <span aria-hidden="true">→</span></a></div>
           <div class="panel edit-video-card"><span class="eyebrow">Creative workspace</span><h2>Edit a video</h2><p class="subtle">Arrange layers, animate titles, tune colour and render your local footage.</p><a class="toolbox-link edit-video-cta" href="editor.html" aria-label="Open Edit Video toolbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h16v12H4zM8 7.5V5h8v2.5M4 12h16m-10 0v2h4v-2"/></svg><span>Open Edit Video</span></a></div>
+          <section class="panel pixabay-panel" aria-labelledby="pixabay-heading">
+            <span class="eyebrow">Stock media</span><h2 id="pixabay-heading">Search Pixabay</h2>
+            <p class="subtle">Find existing photos and video clips directly. This search works independently of your AI provider.</p>
+            <form id="pixabay-form">
+              <label class="pixabay-label" for="pixabay-query">Search phrase</label>
+              <input class="pixabay-query" id="pixabay-query" name="query" type="search" maxlength="100" required placeholder="e.g. mountain sunrise">
+              <div class="pixabay-search-controls">
+                <label class="pixabay-label" for="pixabay-media-type">Media type</label>
+                <select id="pixabay-media-type" name="mediaType"><option value="photos">Photos</option><option value="videos">Videos</option></select>
+                <button class="secondary-button pixabay-submit" id="pixabay-submit" type="submit">Search</button>
+              </div>
+            </form>
+            <p class="pixabay-status" id="pixabay-status" role="status" aria-live="polite"></p>
+            <div class="pixabay-results" id="pixabay-results" aria-label="Pixabay search results"></div>
+          </section>
           <details class="cloud-setup panel"><summary>Connect Google Drive or OneDrive</summary><p>Cloud file picking is not connected yet. Provider app registrations must be configured for the final website origin before account access can be authorized.</p><div class="cloud-links"><a href="https://developers.google.com/drive/picker/guides/overview" target="_blank" rel="noopener">Google Drive setup</a><a href="https://learn.microsoft.com/en-us/onedrive/developer/controls/file-pickers/?view=odsp-graph-online" target="_blank" rel="noopener">OneDrive setup</a></div><p class="help-note">Google requires a Web OAuth client ID, a browser-restricted API key, and the Drive API. OneDrive requires a Microsoft Entra single-page app client ID and delegated file-read permission. Register the final HTTPS origin with both providers.</p></details>
         </aside>
       </section>

@@ -432,6 +432,89 @@
     }
   });
 
+  function pixabayAssetUrl(value, allowedHosts) {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && allowedHosts.includes(url.hostname) ? url.href : '';
+    } catch { return ''; }
+  }
+
+  function renderPixabayResults(mediaType, items) {
+    const results = document.getElementById('pixabay-results');
+    if (!results) return;
+    results.replaceChildren();
+    items.forEach(item => {
+      const pageURL = pixabayAssetUrl(item.pageURL, ['pixabay.com', 'www.pixabay.com']);
+      if (!pageURL) return;
+      const card = document.createElement('article');
+      card.className = 'pixabay-result-card';
+      if (mediaType === 'photos') {
+        const previewURL = pixabayAssetUrl(item.previewURL, ['pixabay.com', 'cdn.pixabay.com']);
+        if (!previewURL) return;
+        const image = document.createElement('img');
+        image.src = previewURL;
+        image.alt = String(item.tags || 'Pixabay photo').slice(0, 160);
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        card.append(image);
+      } else {
+        const videoURL = pixabayAssetUrl(item.videoURL, ['cdn.pixabay.com']);
+        if (!videoURL) return;
+        const video = document.createElement('video');
+        video.src = videoURL;
+        video.controls = true;
+        video.preload = 'none';
+        video.playsInline = true;
+        const thumbnailURL = pixabayAssetUrl(item.thumbnailURL, ['cdn.pixabay.com']);
+        if (thumbnailURL) video.poster = thumbnailURL;
+        video.setAttribute('aria-label', `${String(item.tags || 'Pixabay video').slice(0, 120)} · Pixabay`);
+        card.append(video);
+      }
+      const link = document.createElement('a');
+      link.href = pageURL;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = `${String(item.tags || (mediaType === 'videos' ? 'Video' : 'Photo')).slice(0, 100)} · View on Pixabay${item.duration ? ` · ${item.duration}s` : ''}`;
+      card.append(link);
+      results.append(card);
+    });
+  }
+
+  document.getElementById('pixabay-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const input = document.getElementById('pixabay-query');
+    const mediaType = document.getElementById('pixabay-media-type')?.value;
+    const button = document.getElementById('pixabay-submit');
+    const status = document.getElementById('pixabay-status');
+    const query = input?.value.trim().slice(0, 100) || '';
+    const results = document.getElementById('pixabay-results');
+    if (!query) { if (status) status.textContent = 'Enter a search phrase.'; input?.focus(); return; }
+    if (!['photos', 'videos'].includes(mediaType)) { if (status) status.textContent = 'Choose photos or videos.'; return; }
+    if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+    if (status) status.textContent = `Searching Pixabay ${mediaType}…`;
+    results?.replaceChildren();
+    try {
+      await window.FrameforgeFirebase?.ready;
+      if (!window.FrameforgeFirebase?.user) throw new Error('Sign in to search Pixabay. AI provider configuration is not required.');
+      const token = await window.FrameforgeFirebase.getIdToken();
+      const response = await fetch('/api/pixabay/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ query, mediaType }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Pixabay search failed. Try again.');
+      if (!Array.isArray(payload.items)) throw new Error('Pixabay returned an unexpected result. Try again.');
+      renderPixabayResults(mediaType, payload.items);
+      const count = results?.childElementCount || 0;
+      if (status) status.textContent = count ? `${count} Pixabay ${mediaType} result${count === 1 ? '' : 's'} found.` : 'No Pixabay results found for that phrase.';
+    } catch (error) {
+      if (status) status.textContent = error.message || 'Pixabay search failed. Try again.';
+    } finally {
+      if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
+    }
+  });
+
   document.getElementById('story-form')?.addEventListener('submit', async event => {
     event.preventDefault();
     const input = document.getElementById('story-command');

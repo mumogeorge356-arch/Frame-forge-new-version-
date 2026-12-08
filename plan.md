@@ -1,28 +1,40 @@
-# Frameforge Studio — implementation and design plan
+# FrameForge Studio — implementation and design plan
 
 ## Product scope and architecture
 
-Keep the existing three-page Frameforge Studio experience and browser-based editor intact. Hugging Face is excluded. The platform-provided Manus LLM (which consumes project credits) processes signed-in submitted tasks and explicit signed-in story-generation requests. The task assistant may answer a task, search existing Pixabay photos and video clips through the configured API, and retrieve text from public HTTP/HTTPS URLs explicitly supplied in that task. Pixabay is a stock-media source, not a generative service. Return the largest image sizes and video streams actually available in each API result, with Pixabay source links and attribution. Keep API results cached for 24 hours and display image hotlinks only as temporary search results. Keep the task assistant bounded to these fixed actions: no arbitrary browsing, authentication, file/account actions, Firebase writes beyond saving the task response in its existing owner-scoped task record, or external operations. Do not promise AI-generated images or videos through Pixabay.
+Keep the existing three-page FrameForge Studio experience and browser-based editor intact. The Home task composer, Tasks page and Edit Video workspace remain usable without AI. The deployed runtime must not call Manus services or require Manus runtime credentials. Firebase Authentication/Firestore remain a separate application identity and sync layer; local task/editor use remains available without sign-in, while API features require a verified Firebase user.
 
-Preserve Firebase Authentication/Firestore behavior and the local-only media/source-file policy. Add a small dependency-free Node HTTP backend alongside the existing site. The backend serves the current built static files and narrowly scoped `/api/ai/run` and `/api/story/generate` routes. In published hybrid deployment, use a static build for the web files, a container for the Node API, `/api/*` to server, and the static fallback to static output. Preserve the three existing page routes and do not route personalized/generated content through the static target.
+AI calls are routed through a modular server-side provider interface. No provider is selected by default. OpenAI, generic OpenAI-compatible services and Agnes AI are optional choices; each uses its own server-side key and model/base URL settings. An AI provider must not depend on Manus, Agnes, Pixabay or another provider. The assistant uses only chat completions and does not call tools.
 
-Use the existing platform-supplied `MANUS_API_URL`/`MANUS_API_KEY` at runtime for LLM calls and the protected `PIXABAY_API_KEY` at runtime for photo/video search; neither may be returned to the browser or logged. Validate Firebase ID tokens and derive user identity server-side; never accept a caller-supplied UID as identity. Require authentication for task processing and story generation, enforce input/output byte limits, per-user throttles and time budgets, and expose only the fixed Pixabay stock-media search and public-page retrieval tools to task processing. For URL retrieval, allow only explicitly submitted HTTP/HTTPS URLs; reject credentials in URLs, localhost, private/link-local/reserved IP ranges, and redirects; resolve and pin a public destination, restrict response content type/size/time, and do not access links requiring authentication. Do not let the agent run arbitrary code, make arbitrary network calls, modify Firebase records beyond the owner-scoped task response, or perform account/site operations. If secure authentication or retrieval cannot be enforced, fail closed.
+Pixabay photo and video search is a separate service and authenticated API route. It works with AI disabled, uses its own `PIXABAY_API_KEY`, performs safe searches, returns existing stock media and source links, and applies bounded results, caching and URL validation. Pixabay is not an AI model or image/video generation engine.
 
-On a successful user Send, after saving the task locally, call `/api/ai/run` with that task text and Firebase ID token; return the assistant response and Pixabay photo/video stock matches to the same task view. If signed out or the AI service fails, keep the task saved and show an accurate status. Home also has a separate, explicit Generate story control: with a signed-in Firebase user, send the bounded idea to `/api/story/generate` and display three distinct story drafts, each with a title and story text. Selecting a draft copies it into the task composer for review/editing; it is not automatically saved, submitted, or written to Firestore. Story-generation calls are user-triggered and may consume platform credits. Pass only bounded user text and explicitly included safe public-page excerpts to the task LLM. Pixabay results must preserve valid Pixabay attribution/page links; display video previews and image results only as temporary search-result media, never invent results or describe stock search as generation.
+The Node backend serves narrowly scoped `/api/ai/run`, `/api/story/generate` and `/api/pixabay/search` routes plus `/api/health`. AI task/story requests and Pixabay searches require verified Firebase ID tokens; the server derives the UID from the token, never from caller-supplied data. Local tasks/editor data remain usable when signed out or when external APIs are unavailable.
 
-Do not add a generic AI explainer or broad generation-mode panel to Home. The explicitly requested Generate story button is a narrow story-writing feature, separate from task-processing Send: make its AI role visible through the control and draft results, state sign-in and credit use plainly, and provide loading/failure feedback. Keep attachments local and exclude them from story requests. Render returned text as escaped text. Show task-processing/failure state in the relevant task rather than a static banner.
+The static browser app keeps the existing three page routes, local attachment behavior and browser-based editor. Attachments remain local and are excluded from AI requests. Public-page retrieval remains bounded to explicitly supplied safe public links; excerpts may be sent to the selected AI provider and are treated as untrusted source material.
 
-### Feature modules
+## Provider and deployment configuration
 
-- `server.js`: static page/assets serving, health check, Firebase ID-token verification, bounded `/api/ai/run` and authenticated `/api/story/generate`, safe public URL retrieval, 24-hour-cached Pixabay photo/video search, LLM tool dispatch, request/time/size limits, and per-user throttling.
-- `index.html`, `app.js`, `tasks.html`, `firebase.js`, `app.css`: add a distinct Home Generate story action and accessible result panel for three AI-created story drafts; let users select a draft into the composer without automatically submitting it. Keep the ordinary Send action invoking task processing and show returned text and attributed Pixabay stock photo/video links in the relevant task, preserving existing sync and local media behavior.
-- `Dockerfile` and build configuration: dependency-free Node runtime, self-contained static build output, and container entrypoint/health check.
-- `manus-routes.json`: retain the three existing page routes; API and health paths are not page routes.
-- `plan.md`, `TODO.md`, and `README.md`: document server-backed task processing, story generation, project-credit usage, safe public URL limits, Pixabay attribution, privacy, and Firebase boundaries.
+- `FRAMEFORGE_AI_PROVIDER=none` is the default. Supported explicit values are `openai`, `openai-compatible` and `agnes`.
+- OpenAI uses `OPENAI_API_KEY`, `OPENAI_MODEL` and optional `OPENAI_BASE_URL`.
+- Generic compatible providers use `FRAMEFORGE_AI_BASE_URL`, `FRAMEFORGE_AI_API_KEY` and `FRAMEFORGE_AI_MODEL`.
+- Optional Agnes uses `AGNES_API_KEY`, optional `AGNES_MODEL` (default `agnes-2.5-flash`) and `AGNES_API_BASE_URL` (default `https://apihub.agnes-ai.com/v1`). See the [official API overview](https://wiki.agnes-ai.com/en/docs/overview) and [official Agnes AI skills/model catalog](https://github.com/AgnesAI-Labs/skills).
+- Pixabay independently uses `PIXABAY_API_KEY`.
+
+All secrets stay in the server environment and are never bundled into static files. No configured provider is mandatory for another. The linked Vercel project's production branch is `main`; pushing the authorized changes to that branch continues its Git-based deployment workflow. Verify the Vercel build and `/api/health` after the push. Live provider checks require the project owner to configure keys and may incur provider usage.
+
+## Feature modules
+
+- `server.js`: static serving, health, Firebase token verification, throttled/limited API routes and safe public-page retrieval.
+- `providers/`: provider registry and OpenAI-compatible chat adapter; AI disabled by default.
+- `pixabay.js`: standalone safe-search adapter for Pixabay photo/video endpoints, independent of AI providers.
+- `index.html`, `app.js`, `app.css`: preserve the task/story composer and add direct, accessible Home photo/video search and validated results.
+- `firebase.js`, `firestore.rules`: preserve Firebase sign-in and owner-scoped sync; do not make identity a Manus dependency.
+- `scripts/build-static.sh`, `Dockerfile`, Vercel configuration: use the same maintained static asset list and retain the existing same-origin API deployment shape.
+- `README.md`, `TODO.md` and this plan document provider setup, data boundaries and test steps.
 
 ## Design
 
-- **Design Movement:** restrained cinematic editing console, inspired by broadcast control-room hardware softened with Frameforge’s established dark editorial styling.
+- **Design Movement:** restrained cinematic editing console, inspired by broadcast control-room hardware softened with FrameForge’s established dark editorial styling.
 - **Core Principles:** tools are grouped by intent; media preview remains visually dominant; every active setting has immediate feedback; provider/model limits are stated honestly.
 - **Color Philosophy:** near-black graphite makes media the brightest surface, while restrained orchid marks selection and active generation; muted gray separates secondary controls.
 - **Layout Paradigm:** preserve the current Home and editor compositions; show task responses inline in the corresponding task card and Home story choices below their input.
@@ -30,25 +42,11 @@ Do not add a generic AI explainer or broad generation-mode panel to Home. The ex
 - **Interaction Philosophy:** submit a task for a bounded assistant response, or explicitly ask the signed-in AI to draft three varied stories from an idea; let the user review/edit a draft before sending it. Keep local task saving available when services fail.
 - **Animation:** brief 120–180 ms state transitions; no decorative motion during generation/playback; honor reduced-motion preferences.
 - **Typography System:** retain DM Sans for controls/body and Space Grotesk for headings; keep labels compact but legible.
-- **Brand Essence:** a focused task workspace with a bounded research assistant and creative editor; precise, calm, resourceful.
+- **Brand Essence:** a focused task workspace with an independent task assistant, stock-media search and creative editor; precise, calm, resourceful.
 - **Brand Voice:** direct, useful, and explicit about state. Example lines: “Your task is saved; the assistant is working on it.” “Your story drafts are ready to review.”
-- **Wordmark & Logo:** preserve existing Frameforge wordmark and logo metadata.
+- **Wordmark & Logo:** preserve the existing FrameForge wordmark and local logo assets.
 - **Signature Brand Color:** soft orchid `#b69cff`.
 
-## Project structure
+## Smart Navigation Drawer roadmap
 
-The repository remains flat: `index.html`, `tasks.html`, and `editor.html` remain the three routes; `server.js` implements the Node API and static server; existing `app.js`, `composer.js`, `editor.js`, `app.css`, `firebase.js`, Firestore rules, and `app.config.ts` retain their current responsibilities; `manus-routes.json` remains the page-only route manifest; `README.md` documents operation and boundaries; `TODO.md` records separately deliverable outcomes. Existing `test-pixabay.js` is retained unchanged.
-
-## Constraints
-
-Hugging Face remains excluded. Built-in LLM requests consume Frameforge's platform project credits and are initiated only when the signed-in user sends a task or explicitly presses Generate story. Pixabay search consumes the existing Pixabay account's API quota; retain safe-search and attribution links. URL retrieval is limited to safe public web pages supplied in the task, and may send their bounded excerpts to the platform LLM. Do not upload local attachment binaries to either AI route. Do not alter Firestore rules or claim they were Console-published/verified. Keep actions authenticated and bounded, and do not add unattended/background processing. Do not publish without separate authorization.
-
-## Smart Navigation Drawer
-
-Upgrade the existing shared page navigation on Home, Tasks, and Edit Video with one responsive slide-out drawer. Keep the current brand and page content; the drawer is an overlay and must not reserve permanent workspace width. The hamburger opens it on all routes, Escape/outside tap/close dismiss it, and mobile route selection closes it. On desktop, persist an expanded or compact icon-only preference locally; do not persist the open state. Reuse the existing display-settings panel through one Settings shortcut rather than cloning its controls.
-
-Only link to implemented destinations: Home and its AI task composer, Tasks, and Edit Video. Use “New task” for the Home composer; do not label it as a chat or project creation flow. Do not expose Image Studio, Anime Studio, or Tools & Extensions as working routes because those destinations are not implemented. A saved editor project may be shown only from the existing local editor cache or `/users/{uid}/projects/editor` record. Recent task activity must reuse `frameforge.tasks.v1` and the authenticated snapshot of `/users/{uid}/tasks/{taskId}`. Add only an optional bounded `historyTitle` field to those task records for rename; do not create a conversation, project, or activity collection. Reopening a task links to its existing Tasks card. Deletion acts on that saved task only after confirmation.
-
-Search the task text, optional history title, assistant-result text and saved attachment metadata, plus the implemented tool destinations. Be explicit that independent chat transcripts and separate image/video-generation histories are not persisted by this application; do not invent or imply them. “See all” routes to the existing Tasks page. Provide a truthful in-app Help & support dialog and account shortcut to existing Home account controls. Respect the existing dark/light settings, touch targets, reduced motion, keyboard and screen-reader access, and Capacitor-compatible same-origin assets.
-
-Add `navigation-drawer.js` and `navigation-drawer.css` as shared presentation/interaction only; add both to every page and to `scripts/build-static.sh` and the existing Capacitor/static asset flow. Extend `app.js` only with a small API over the current local/cloud task records and `firebase.js` only to round-trip the optional task label. Do not change authentication rules, media persistence, editor routes, AI requests, or saved editor project semantics.
+The shared navigation drawer remains a separate product improvement. It should overlay rather than reserve workspace width, provide Home, New task, Tasks and Edit Video destinations only, and preserve Settings and account controls. Recent activity and search must reuse current local/cloud task and editor records without inventing conversation or generation histories. Support keyboard/touch access, Escape and outside dismissal, screen readers, light/dark settings, reduced motion and the existing Capacitor/static asset pipeline.
