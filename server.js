@@ -438,15 +438,23 @@ function serveStatic(req, res, url) {
   });
 }
 
-const server = http.createServer((req, res) => {
+async function handleRequest(req, res) {
   let url;
   try { url = new URL(req.url, 'http://localhost'); }
   catch { return sendJson(res, 400, { error: 'Invalid request URL.' }); }
   if (url.pathname.startsWith('/api/')) {
-    handleApi(req, res, url).catch(() => { if (!res.headersSent) sendJson(res, 500, { error: 'Request could not be completed.' }); });
-  } else serveStatic(req, res, url);
-});
+    try { return await handleApi(req, res, url); }
+    catch { if (!res.headersSent) return sendJson(res, 500, { error: 'Request could not be completed.' }); }
+    return;
+  }
+  return serveStatic(req, res, url);
+}
 
-server.requestTimeout = 45_000;
-server.headersTimeout = 50_000;
-server.listen(PORT, '0.0.0.0', () => console.log(`Frameforge server listening on ${PORT}`));
+if (require.main === module) {
+  const server = http.createServer(handleRequest);
+  server.requestTimeout = 45_000;
+  server.headersTimeout = 50_000;
+  server.listen(PORT, '0.0.0.0', () => console.log(`Frameforge server listening on ${PORT}`));
+}
+
+module.exports = handleRequest;
