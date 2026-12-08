@@ -1,0 +1,206 @@
+{
+  "initialize": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "protocolVersion": "2025-03-26",
+      "capabilities": {
+        "experimental": {},
+        "prompts": {
+          "listChanged": false
+        },
+        "resources": {
+          "subscribe": false,
+          "listChanged": false
+        },
+        "tools": {
+          "listChanged": false
+        }
+      },
+      "serverInfo": {
+        "name": "Z-Image Demo",
+        "version": "1.27.1"
+      }
+    }
+  },
+  "tools/list": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+      "tools": [
+        {
+          "name": "Z_Image_Turbo_generate",
+          "description": "Generate an image using the Z-Image model based on the provided prompt and settings. This function is triggered when the user clicks the \"Generate\" button. It processes the input prompt (optionally enhancing it), configures generation parameters, and produces an image using the Z-Image diffusion transformer pipeline. If a user passes a file as an input, use the upload_file_to_gradio tool, if present, to upload the file to the gradio app and create a Gradio File Input. Then use the returned path as the input to the tool. Returns: tuple: (gallery_images, seed_str, seed_int), - gallery_images: Updated list of generated images including the new image, - seed_str: String representation of the seed used for generation, - seed_int: Integer representation of the seed used for generation",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "prompt": {
+                "type": "string",
+                "description": "Text prompt describing the desired image content"
+              },
+              "resolution": {
+                "type": "string",
+                "enum": [
+                  "1024x1024 ( 1:1 )",
+                  "1152x896 ( 9:7 )",
+                  "896x1152 ( 7:9 )",
+                  "1152x864 ( 4:3 )",
+                  "864x1152 ( 3:4 )",
+                  "1248x832 ( 3:2 )",
+                  "832x1248 ( 2:3 )",
+                  "1280x720 ( 16:9 )",
+                  "720x1280 ( 9:16 )",
+                  "1344x576 ( 21:9 )",
+                  "576x1344 ( 9:21 )",
+                  "1280x1280 ( 1:1 )",
+                  "1440x1120 ( 9:7 )",
+                  "1120x1440 ( 7:9 )",
+                  "1472x1104 ( 4:3 )",
+                  "1104x1472 ( 3:4 )",
+                  "1536x1024 ( 3:2 )",
+                  "1024x1536 ( 2:3 )",
+                  "1536x864 ( 16:9 )",
+                  "864x1536 ( 9:16 )",
+                  "1680x720 ( 21:9 )",
+                  "720x1680 ( 9:21 )",
+                  "1536x1536 ( 1:1 )",
+                  "1728x1344 ( 9:7 )",
+                  "1344x1728 ( 7:9 )",
+                  "1728x1296 ( 4:3 )",
+                  "1296x1728 ( 3:4 )",
+                  "1872x1248 ( 3:2 )",
+                  "1248x1872 ( 2:3 )",
+                  "2048x1152 ( 16:9 )",
+                  "1152x2048 ( 9:16 )",
+                  "2016x864 ( 21:9 )",
+                  "864x2016 ( 9:21 )"
+                ],
+                "description": "Output resolution in format \"WIDTHxHEIGHT ( RATIO )\" (e.g., \"1024x1024 ( 1:1 )\")",
+                "default": "1024x1024 ( 1:1 )"
+              },
+              "seed": {
+                "type": "integer",
+                "description": "Seed for reproducible generation",
+                "default": 42
+              },
+              "steps": {
+                "type": "number",
+                "description": "Number of inference steps for the diffusion process",
+                "default": 8
+              },
+              "shift": {
+                "type": "number",
+                "description": "Time shift parameter for the flow matching scheduler",
+                "default": 3.0
+              },
+              "random_seed": {
+                "type": "boolean",
+                "description": "Whether to generate a new random seed, if True will ignore the seed input",
+                "default": true
+              },
+              "gallery_images": {
+                "$defs": {
+                  "FileData": {
+                    "description": "The FileData class is a subclass of the GradioModel class that represents a file object within a Gradio interface. It is used to store file data and metadata when a file is uploaded.\n\nAttributes:\n    path: The server file path where the file is stored.\n    url: The normalized server URL pointing to the file.\n    size: The size of the file in bytes.\n    orig_name: The original filename before upload.\n    mime_type: The MIME type of the file.\n    is_stream: Indicates whether the file is a stream.\n    meta: Additional metadata used internally (should not be changed).",
+                    "required": [
+                      "path"
+                    ],
+                    "title": "FileData",
+                    "type": "string",
+                    "format": "Gradio File Input - a http or https url to a file"
+                  },
+                  "FileDataMeta": {
+                    "properties": {
+                      "_type": {
+                        "const": "gradio.FileData",
+                        "title": "Type",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "_type"
+                    ],
+                    "title": "FileDataMeta",
+                    "type": "object"
+                  },
+                  "GalleryImage": {
+                    "properties": {
+                      "image": {
+                        "$ref": "#/$defs/ImageData",
+                        "type": "string",
+                        "format": "Gradio File Input - a http or https url to a file"
+                      },
+                      "caption": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "title": "Caption"
+                      }
+                    },
+                    "required": [
+                      "image"
+                    ],
+                    "title": "GalleryImage",
+                    "type": "object"
+                  },
+                  "GalleryVideo": {
+                    "properties": {
+                      "video": {
+                        "$ref": "#/$defs/FileData",
+                        "type": "string",
+                        "format": "Gradio File Input - a http or https url to a file"
+                      },
+                      "caption": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "title": "Caption"
+                      }
+                    },
+                    "required": [
+                      "video"
+                    ],
+                    "title": "GalleryVideo",
+                    "type": "object"
+                  },
+                  "ImageData": {
+                    "description": "For input, either path or url must be provided. For output, path is always provided.",
+                    "title": "ImageData",
+                    "type": "string",
+                    "format": "Gradio File Input - a http or https url to a file"
+                  }
+                },
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/GalleryImage"
+                    },
+                    {
+                      "$ref": "#/$defs/GalleryVideo"
+                    }
+                  ]
+                },
+                "title": "GalleryData",
+                "type": "array",
+                "additional_description": null,
+                "description": "List of previously generated images to append to (only needed for the Gradio UI)"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

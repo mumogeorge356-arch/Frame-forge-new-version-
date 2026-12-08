@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b10"><title>Image Studio · FrameForge</title>
+  <link rel="stylesheet" href="app.css"><link rel="stylesheet" href="navigation-drawer.css"><link rel="stylesheet" href="image-studio.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="index.html"><span class="brand-icon" aria-hidden="true">F</span><span>FrameForge Studio</span></a>
+      <nav class="page-nav" aria-label="Main navigation"><a href="index.html">Home</a><a href="tasks.html">Workspace</a><a class="active" href="image-studio.html" aria-current="page">Image Studio</a><a href="editor.html">Edit Video</a></nav>
+      <div class="top-right"><span id="account-state">Not signed in</span></div>
+    </header>
+    <main class="image-studio-main">
+      <section class="studio-intro"><span class="eyebrow">FrameForge creative tools</span><h1>Image Studio</h1><p>Write a prompt, choose a generation engine, and bring the result into your local workspace. Engines are optional and independent.</p></section>
+      <div class="studio-layout">
+        <section class="studio-panel" aria-labelledby="generation-heading">
+          <div class="studio-panel-heading"><div><span class="eyebrow">Image generation</span><h2 id="generation-heading">Create an image</h2></div><span class="engine-badge">External engine</span></div>
+          <label class="studio-label" for="engine-select">Generation engine</label>
+          <select id="engine-select" class="studio-control"><option value="none">Choose an image engine…</option><option value="z-image-turbo">Z-Image Turbo · Hugging Face Space</option></select>
+          <p class="studio-help">Z-Image Turbo uses the public shared Hugging Face Space. It is optional and may be queued, waking up, or temporarily unavailable.</p>
+          <label class="studio-label" for="image-prompt">Prompt</label>
+          <textarea id="image-prompt" class="studio-control studio-prompt" maxlength="2000" rows="6" placeholder="Describe the image you want to create…"></textarea>
+          <div class="studio-settings">
+            <label class="studio-label" for="image-resolution">Resolution</label><select id="image-resolution" class="studio-control">
+              <option>1024x1024 ( 1:1 )</option><option>1152x896 ( 9:7 )</option><option>896x1152 ( 7:9 )</option><option>1152x864 ( 4:3 )</option><option>864x1152 ( 3:4 )</option><option>1248x832 ( 3:2 )</option><option>832x1248 ( 2:3 )</option><option>1280x720 ( 16:9 )</option><option>720x1280 ( 9:16 )</option><option>1344x576 ( 21:9 )</option><option>576x1344 ( 9:21 )</option><option>1280x1280 ( 1:1 )</option><option>1440x1120 ( 9:7 )</option><option>1120x1440 ( 7:9 )</option><option>1472x1104 ( 4:3 )</option><option>1104x1472 ( 3:4 )</option><option>1536x1024 ( 3:2 )</option><option>1024x1536 ( 2:3 )</option><option>1536x864 ( 16:9 )</option><option>864x1536 ( 9:16 )</option><option>1680x720 ( 21:9 )</option><option>720x1680 ( 9:21 )</option><option>1536x1536 ( 1:1 )</option><option>1728x1344 ( 9:7 )</option><option>1344x1728 ( 7:9 )</option><option>1728x1296 ( 4:3 )</option><option>1296x1728 ( 3:4 )</option><option>1872x1248 ( 3:2 )</option><option>1248x1872 ( 2:3 )</option><option>2048x1152 ( 16:9 )</option><option>1152x2048 ( 9:16 )</option><option>2016x864 ( 21:9 )</option><option>864x2016 ( 9:21 )</option>
+            </select>
+            <label class="studio-label" for="image-steps">Steps <output id="steps-output">8</output></label><input id="image-steps" type="range" min="1" max="50" value="8">
+            <label class="studio-label" for="image-shift">Shift <output id="shift-output">3.0</output></label><input id="image-shift" type="range" min="0" max="10" step="0.1" value="3">
+            <label class="seed-toggle"><input id="random-seed" type="checkbox" checked><span>Use random seed</span></label>
+            <div id="seed-row" hidden><label class="studio-label" for="image-seed">Seed</label><input class="studio-control" id="image-seed" type="number" min="0" max="2147483647" value="42"></div>
+          </div>
+          <button class="studio-generate" id="generate-image" type="button" disabled>Generate image</button>
+          <button class="secondary-button retry-image" id="retry-image" type="button" hidden>Retry generation</button>
+          <p class="studio-status" id="generation-status" role="status" aria-live="polite"></p>
+          <div class="signin-box" id="signin-box" hidden><strong>Sign in to generate</strong><p>Generation requests are authenticated through your FrameForge account.</p><form id="signin-form"><label class="studio-label" for="signin-email">Email</label><input class="studio-control" type="email" id="signin-email" required autocomplete="username"><label class="studio-label" for="signin-password">Password</label><input class="studio-control" type="password" id="signin-password" required autocomplete="current-password"><button class="secondary-button" type="submit">Sign in</button></form><p class="signin-error" id="signin-error" role="status"></p></div>
+        </section>
+        <section class="studio-panel result-panel" aria-labelledby="result-heading">
+          <div class="studio-panel-heading"><div><span class="eyebrow">Workspace</span><h2 id="result-heading">Generated image</h2></div><span class="seed-chip" id="result-seed"></span></div>
+          <div class="image-preview" id="image-preview"><div class="preview-empty"><span aria-hidden="true">✦</span><p>Your generated image will appear here.</p></div></div>
+          <div class="result-actions" id="result-actions" hidden><a class="secondary-button" id="download-image" download="frameforge-z-image.png">Save image</a><button class="secondary-button" id="clear-image" type="button">Clear preview</button></div>
+          <p class="studio-help">Save downloads the generated image to this device. FrameForge does not store generated images on a server.</p>
+        </section>
+      </div>
+      <section class="shared-space-note"><strong>Shared free Space</strong><span>Generation availability depends on the public Space. If it is busy, out of free GPU capacity, or waking up, keep your prompt and retry after a short wait.</span></section>
+    </main>
+    <footer class="footer"><span>FrameForge · Image Studio</span><span>External provider optional · Images stay local after download</span></footer>
+  </div>
+  <script type="module" src="firebase.js"></script><script src="image-studio.js"></script><script src="navigation-drawer.js"></script>
+</body>
+</html>

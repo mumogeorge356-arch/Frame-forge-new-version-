@@ -10,6 +10,7 @@ const https = require('node:https');
 const httpClient = require('node:http');
 const { completeChat } = require('./providers');
 const { searchPixabay } = require('./pixabay');
+const { generateZImage } = require('./z-image-mcp');
 
 const PORT = Number(process.env.PORT || 3000);
 const PROJECT_ID = 'gjoe-video-editor';
@@ -43,6 +44,19 @@ function sendJson(res, status, value) {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
+  });
+  res.end(data);
+}
+
+function sendImage(res, value) {
+  const data = value.imageBytes;
+  res.writeHead(200, {
+    'Content-Type': value.mimeType,
+    'Content-Length': data.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    ...(value.seed == null ? {} : { 'X-Image-Seed': String(value.seed) }),
   });
   res.end(data);
 }
@@ -279,7 +293,8 @@ async function runAssistant(text) {
 async function handleApi(req, res, url) {
   if (url.pathname === '/api/health' && req.method === 'GET') return sendJson(res, 200, { ok: true });
   const pixabayRequest = url.pathname === '/api/pixabay/search';
-  if (!pixabayRequest && !['/api/ai/run', '/api/story/generate'].includes(url.pathname)) return sendJson(res, 404, { error: 'Not found.' });
+  const zImageRequest = url.pathname === '/api/images/generate';
+  if (!pixabayRequest && !zImageRequest && !['/api/ai/run', '/api/story/generate'].includes(url.pathname)) return sendJson(res, 404, { error: 'Not found.' });
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed.' });
   const storyRequest = url.pathname === '/api/story/generate';
   const authorization = req.headers.authorization || '';
@@ -294,6 +309,25 @@ async function handleApi(req, res, url) {
       const result = await searchPixabay(body.query, body.mediaType);
       userActive.delete(uid);
       return sendJson(res, 200, result);
+    }
+    if (zImageRequest) {
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+      const resolutions = ['1024x1024 ( 1:1 )','1152x896 ( 9:7 )','896x1152 ( 7:9 )','1152x864 ( 4:3 )','864x1152 ( 3:4 )','1248x832 ( 3:2 )','832x1248 ( 2:3 )','1280x720 ( 16:9 )','720x1280 ( 9:16 )','1344x576 ( 21:9 )','576x1344 ( 9:21 )','1280x1280 ( 1:1 )','1440x1120 ( 9:7 )','1120x1440 ( 7:9 )','1472x1104 ( 4:3 )','1104x1472 ( 3:4 )','1536x1024 ( 3:2 )','1024x1536 ( 2:3 )','1536x864 ( 16:9 )','864x1536 ( 9:16 )','1680x720 ( 21:9 )','720x1680 ( 9:21 )','1536x1536 ( 1:1 )','1728x1344 ( 9:7 )','1344x1728 ( 7:9 )','1728x1296 ( 4:3 )','1296x1728 ( 3:4 )','1872x1248 ( 3:2 )','1248x1872 ( 2:3 )','2048x1152 ( 16:9 )','1152x2048 ( 9:16 )','2016x864 ( 21:9 )','864x2016 ( 9:21 )'];
+      if (!prompt || prompt.length > 2000) {
+        userActive.delete(uid);
+        return sendJson(res, 400, { error: 'Enter an image prompt of up to 2,000 characters.' });
+      }
+      const resolution = resolutions.includes(body.resolution) ? body.resolution : resolutions[0];
+      const steps = Number(body.steps);
+      const shift = Number(body.shift);
+      const seed = Number(body.seed);
+      if (!Number.isFinite(steps) || steps < 1 || steps > 50 || !Number.isFinite(shift) || shift < 0 || shift > 10 || !Number.isInteger(seed) || seed < 0 || seed > 2147483647) {
+        userActive.delete(uid);
+        return sendJson(res, 400, { error: 'Generation settings are outside the supported ranges.' });
+      }
+      const result = await generateZImage({ prompt, resolution, steps, shift, seed, random_seed: body.random_seed !== false });
+      userActive.delete(uid);
+      return sendImage(res, result);
     }
     if (storyRequest) {
       if (typeof body.idea !== 'string' || !body.idea.trim() || body.idea.length > MAX_STORY_IDEA) {
@@ -314,9 +348,9 @@ async function handleApi(req, res, url) {
   } catch (error) {
     userActive.delete(uid);
     const status = error.status || (error.name === 'TimeoutError' ? 504 : 502);
-    const message = error.status ? error.message : (error.name === 'TimeoutError'
-      ? (pixabayRequest ? 'Pixabay search timed out. Try again later.' : storyRequest ? 'Story generation timed out. Your idea remains in the composer; try again later.' : 'Task processing timed out. Your task remains saved.')
-      : (pixabayRequest ? 'Pixabay search failed. Try again later.' : storyRequest ? 'Story generation failed. Your idea remains in the composer; try again later.' : 'Task processing failed. Your task remains saved; try again later.'));
+    const message = error.status ? error.message : ((error.name === 'TimeoutError' || error.name === 'AbortError')
+      ? (zImageRequest ? 'Z-Image Turbo is taking longer than expected. The shared free Space may be queued or waking up; retry shortly.' : pixabayRequest ? 'Pixabay search timed out. Try again later.' : storyRequest ? 'Story generation timed out. Your idea remains in the composer; try again later.' : 'Task processing timed out. Your task remains saved.')
+      : (zImageRequest ? 'Z-Image Turbo is temporarily unavailable on the shared free Space. Your prompt is still here; wait briefly and retry.' : pixabayRequest ? 'Pixabay search failed. Try again later.' : storyRequest ? 'Story generation failed. Your idea remains in the composer; try again later.' : 'Task processing failed. Your task remains saved; try again later.'));
     return sendJson(res, status, { error: message });
   }
 }

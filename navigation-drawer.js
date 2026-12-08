@@ -9,6 +9,7 @@
     assistant: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l1 2.5 2 1-2 1-1 2.5-1-2.5-2-1 2-1z"/>',
     tasks: '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 9h8M8 13h8M8 17h5M9 2v4m6-4v4"/>',
     video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/>',
     search: '<circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -27,6 +28,7 @@
     { label: 'Home', href: 'index.html', icon: 'home', keywords: 'home start' },
     { label: 'AI Assistant', href: 'index.html#story-command', icon: 'assistant', keywords: 'assistant ai composer new task' },
     { label: 'My Workspace', href: 'tasks.html', icon: 'tasks', keywords: 'tasks workspace saved history' },
+    { label: 'Image Studio', href: 'image-studio.html', icon: 'image', keywords: 'image generate z-image turbo art picture' },
     { label: 'Edit Video', href: 'editor.html', icon: 'video', keywords: 'edit video editor studio' }
   ];
   let editorCloudProject = null;
